@@ -82,7 +82,9 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     try { await _recorder.dispose(); } catch (_) { /* Dispose is best effort. */ }
   }
 
+  DateTime? _editingVersion;
   void _fill(Task task) {
+    _editingVersion=task.updatedAt;
     _title.text = task.title;
     _description.text = task.description;
     _setCategoryByName(task.category);
@@ -449,6 +451,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     final Task? old = widget.taskId == null ? null : data?.taskById(widget.taskId!);
     final Task task = Task(
       id: old?.id ?? newId(),
+      scheduledDate: old?.scheduledDate,
       title: _title.text.trim(),
       description: _description.text.trim(),
       dueAt: _dueAt,
@@ -478,7 +481,8 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
       updatedAt: now,
     );
     try {
-      await ref.read(appDataProvider.notifier).saveTask(task);
+      if(widget.taskId!=null && old==null) throw StateError('This task has been deleted.');
+      await ref.read(appDataProvider.notifier).saveTask(task,expectedVersion:_editingVersion);
       await _cleanupUnusedSessionAttachments(<String>{...task.photoPaths, ...task.audioPaths});
       _savedSuccessfully = true;
       _sessionAddedPaths.clear();

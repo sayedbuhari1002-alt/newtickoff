@@ -53,7 +53,7 @@ class HomeScreenWidgetService {
       final List<RecommendedTask> recommendations = engine.recommendTasks(
         tasks: data.tasks,
         date: today,
-        remainingTarget: (score.target - score.netScore).clamp(0, double.infinity).toDouble(),
+        remainingTarget: score.remaining,
       );
       final Map<String, Task> suggestionTasks = <String, Task>{};
       for (final RecommendedTask recommendation in recommendations) {

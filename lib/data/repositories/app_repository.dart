@@ -80,3 +80,18 @@ abstract class AppRepository {
   Future<void> upsertAppUsageDailyTotal(AppUsageDailyTotal total);
   Future<void> deleteAppUsageDailyTotalsForDate(String dateKey);
 }
+
+/// A command receives a transaction-bound repository. Platform work runs
+/// only after this callback returns and the enclosing transaction commits.
+abstract interface class CommandStore {
+  Future<T> atomic<T>(Future<T> Function(AppRepository) action);
+  Future<bool> reserveSuccessor(String previous, String next, String anchors);
+  Future<String?> anchorsFor(String taskId);
+  Future<void> enqueueEffect(String scope, String token);
+  Future<Map<String,String>> pendingEffects();
+  Future<void> acknowledge(String scope, String token);
+  Future<void> saveDefinition(Habit habit, String effective);
+  Future<Map<String,Map<String,Habit>>> definitions();
+  Future<void> recordDay(String day,String reason,String score);
+  Future<Map<String,String>> recordedDays(String start,String end);
+}

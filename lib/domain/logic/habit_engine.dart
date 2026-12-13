@@ -106,78 +106,33 @@ class _Streaks {
 ///
 /// [today] must be a date-only value in local time.
 class HabitEngine {
-  const HabitEngine({required this.today});
+  const HabitEngine({required this.today,this.versions=const {}});
+  final Map<String,Map<String,Habit>> versions;
 
   final DateTime today;
 
   /// Score = completion rate over this many most recent days.
   static const int scoreWindowDays = 30;
 
-  static const double _eps = 1e-9;
-
-  // ---------------------------------------------------------------- one day
-
-  /// Build habits: is the day complete according to the tracking method?
-  bool isCompleted(Habit habit, CompletionRecord? record) {
-    if (record == null) return false;
-    switch (habit.tracking) {
-      case TrackingMethod.tick:
-        return record.done;
-      case TrackingMethod.count:
-        final double? goal = habit.dailyGoal;
-        if (goal == null || goal <= 0) return record.count > _eps;
-        return record.count >= goal - _eps;
-      case TrackingMethod.checklist:
-        if (habit.checklist.isEmpty) return false;
-        return habit.checklist.every(
-          (ChecklistItem i) => record.checkedItemIds.contains(i.id),
-        );
+  Habit rulesOn(Habit current, DateTime date) {
+    if (!date.isBefore(today)) return current;
+    final key=dateKey(date);
+    final history=versions[current.id];
+    if(history==null) return current;
+    String? best;
+    for(final effective in history.keys){
+      if(effective.compareTo(key)<=0 && (best==null || effective.compareTo(best)>0)) best=effective;
     }
+    return history[best] ?? current;
   }
 
-  /// Quit habits: did the user slip? Tick = slip flag. Count = amount above the
-  /// daily limit (limit defaults to 0). Checklist = any item marked.
-  bool isSlipped(Habit habit, CompletionRecord? record) {
-    if (record == null) return false;
-    switch (habit.tracking) {
-      case TrackingMethod.tick:
-        return record.slipped;
-      case TrackingMethod.count:
-        return record.count > (habit.dailyGoal ?? 0) + _eps;
-      case TrackingMethod.checklist:
-        return habit.checklist.any(
-          (ChecklistItem i) => record.checkedItemIds.contains(i.id),
-        );
-    }
-  }
+  HabitDay _day(Habit habit,CompletionRecord? record) =>
+      HabitDay(habit,record,historical:record!=null && record.dateKey.compareTo(dateKey(today))<0);
 
-  /// Day-level success: Build = completed, Quit = not slipped.
-  bool isSuccess(Habit habit, CompletionRecord? record) =>
-      habit.type == HabitType.quit
-          ? !isSlipped(habit, record)
-          : isCompleted(habit, record);
-
-  /// 0..1 progress for the progress ring on cards.
-  double dayProgress(Habit habit, CompletionRecord? record) {
-    if (habit.type == HabitType.quit) {
-      return isSlipped(habit, record) ? 0 : 1;
-    }
-    if (record == null) return 0;
-    switch (habit.tracking) {
-      case TrackingMethod.tick:
-        return record.done ? 1 : 0;
-      case TrackingMethod.count:
-        final double? goal = habit.dailyGoal;
-        if (goal == null || goal <= 0) return record.count > _eps ? 1 : 0;
-        return math.min(1.0, record.count / goal);
-      case TrackingMethod.checklist:
-        if (habit.checklist.isEmpty) return 0;
-        final int done = habit.checklist
-            .where((ChecklistItem i) => record.checkedItemIds.contains(i.id))
-            .length;
-        return done / habit.checklist.length;
-    }
-  }
+  bool isCompleted(Habit habit,CompletionRecord? record) => _day(habit,record).complete;
+  bool isSlipped(Habit habit,CompletionRecord? record) => _day(habit,record).slipped;
+  bool isSuccess(Habit habit,CompletionRecord? record) => _day(habit,record).success;
+  double dayProgress(Habit habit,CompletionRecord? record) => _day(habit,record).progress;
 
   bool _isFlexible(Habit habit) =>
       habit.type == HabitType.build && habit.schedule.isFlexible;
@@ -211,8 +166,10 @@ class HabitEngine {
     if (day.isAfter(today)) return DayOutcome.future;
     if (day.isBefore(start)) return DayOutcome.beforeStart;
     final CompletionRecord? record = records[dateKey(day)];
+    habit = rulesOn(habit,day);
 
-    if (habit.type == HabitType.quit) {
+    if (habit.archivedAt != null && dateOnly(habit.archivedAt!).isBefore(day)) return DayOutcome.notScheduled;
+    if (_day(habit,record).quit) {
       // Quit habits are always "everyday": clean unless a slip was recorded.
       return isSlipped(habit, record) ? DayOutcome.failure : DayOutcome.success;
     }
@@ -306,6 +263,7 @@ class HabitEngine {
     final DateTime day = dateOnly(date);
     if (day.isAfter(today) || day.isBefore(start)) return Tally.zero;
     final CompletionRecord? record = records[dateKey(day)];
+    habit = rulesOn(habit,day);
     final bool partialProgress = _usesPartialAnalyticsProgress(habit);
 
     if (_isFlexible(habit)) {
@@ -459,7 +417,7 @@ class HabitEngine {
     int completions = 0;
     for (DateTime d = start; !d.isAfter(today); d = addDays(d, 1)) {
       final CompletionRecord? r = records[dateKey(d)];
-      if (habit.type == HabitType.quit) {
+      if (_day(rulesOn(habit,d),r).quit) {
         if (!isSlipped(habit, r)) completions++;
       } else if (isCompleted(habit, r)) {
         completions++;
@@ -489,4 +447,36 @@ class HabitEngine {
     }
     return n == 0 ? 0 : sum / n;
   }
+}
+
+/// Shared by dashboard, analytics, streaks and productivity. An optional
+/// goal absent in a saved rule is different from a pre-snapshot record.
+class HabitDay {
+  HabitDay(this.habit,this.input,{required bool historical})
+      : saved=historical ? input : null;
+  final Habit habit;
+  final CompletionRecord? input;
+  final CompletionRecord? saved;
+  bool get quit => (saved?.habitType ?? habit.type.name)==HabitType.quit.name;
+  String get method => saved?.trackingMethod ?? habit.tracking.name;
+  double get goal => (saved?.trackingMethod==null ? habit.dailyGoal : saved?.dailyGoalSnapshot) ?? 0;
+  Set<String> get ids => saved?.checklistItemIds ?? habit.checklist.map((i)=>i.id).toSet();
+  double get count => input?.count ?? 0;
+  bool get slipped => switch(method){
+    'count'=>count>goal+1e-9,
+    'checklist'=>input?.checkedItemIds.any(ids.contains) ?? false,
+    _=>input?.slipped ?? false,
+  };
+  double get fraction {
+    if(input==null) return 0;
+    if(method=='count') return goal<=0 ? (count>1e-9 ? 1 : 0) : (count/goal).clamp(0,1).toDouble();
+    if(method=='checklist'){
+      final active=ids;
+      return active.isEmpty ? 0 : input!.checkedItemIds.intersection(active).length/active.length;
+    }
+    return input!.done ? 1 : 0;
+  }
+  bool get complete => method=='count' && goal>0 ? count>=goal-1e-9 : fraction>=1;
+  bool get success => quit ? !slipped : complete;
+  double get progress => quit ? (slipped?0:1) : fraction;
 }

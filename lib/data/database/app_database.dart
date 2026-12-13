@@ -22,7 +22,7 @@ import 'package:sqflite/sqflite.dart';
 class AppDatabase {
   AppDatabase._();
 
-  static const int version = 12;
+  static const int version = 13;
   static const String fileName = 'tickoff.db';
 
   /// Opens (creating if needed) the database. Pass [path] to use another file
@@ -49,6 +49,7 @@ class AppDatabase {
         if (newVersion >= 10) await _migrateV10(db);
         if (newVersion >= 11) await _migrateV11(db);
         if (newVersion >= 12) await _migrateV12(db);
+        if (newVersion >= 13) await _migrateV13(db);
       },
       onUpgrade: (Database db, int oldVersion, int newVersion) async {
         for (int v = oldVersion; v < newVersion; v++) {
@@ -73,7 +74,25 @@ class AppDatabase {
         9: _migrateV10,
         10: _migrateV11,
         11: _migrateV12,
-      };
+    12: _migrateV13,
+  };
+
+  // No foreign keys into live rows. Deleting a task must never free its slot.
+  static Future<void> _migrateV13(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS recurrence_links (
+      predecessor TEXT PRIMARY KEY NOT NULL, successor TEXT NOT NULL UNIQUE,
+      series TEXT NOT NULL, ordinal INTEGER NOT NULL, anchor_json TEXT NOT NULL,
+      UNIQUE(series, ordinal))''');
+    await db.execute('''CREATE TABLE IF NOT EXISTS effect_queue (
+      scope TEXT PRIMARY KEY NOT NULL, token TEXT NOT NULL)''');
+    await db.execute('''CREATE TABLE IF NOT EXISTS daily_revisions (
+      day TEXT NOT NULL, revision INTEGER NOT NULL, reason TEXT NOT NULL,
+      recorded_at TEXT NOT NULL, score TEXT NOT NULL,
+      PRIMARY KEY(day, revision))''');
+    await db.execute('''CREATE TABLE IF NOT EXISTS habit_versions (
+      habit_id TEXT NOT NULL, effective TEXT NOT NULL, definition TEXT NOT NULL,
+      PRIMARY KEY(habit_id,effective))''');
+  }
 
 
 

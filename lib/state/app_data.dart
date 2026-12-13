@@ -4,6 +4,7 @@ import '../domain/models/models.dart';
 /// tracker has at most a few thousand records, so this is fast and simple).
 class AppData {
   const AppData({
+    this.versions=const {},
     this.habits = const <Habit>[],
     this.categories = const <HabitCategory>[],
     this.completions = const <String, Map<String, CompletionRecord>>{},
@@ -26,6 +27,7 @@ class AppData {
   });
 
   /// All habits including archived ones.
+  final Map<String,Map<String,Habit>> versions;
   final List<Habit> habits;
   final List<HabitCategory> categories;
 
@@ -245,6 +247,7 @@ class AppData {
   }
 
   AppData copyWith({
+    Map<String,Map<String,Habit>>? versions,
     List<Habit>? habits,
     List<HabitCategory>? categories,
     Map<String, Map<String, CompletionRecord>>? completions,
@@ -266,6 +269,7 @@ class AppData {
     Map<String, String>? settings,
   }) {
     return AppData(
+      versions:versions ?? this.versions,
       habits: habits ?? this.habits,
       categories: categories ?? this.categories,
       completions: completions ?? this.completions,

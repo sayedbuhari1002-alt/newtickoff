@@ -8,10 +8,85 @@ import '../../core/utils/date_utils.dart';
 import 'app_repository.dart';
 
 /// SQLite-backed [AppRepository].
-class SqliteAppRepository implements AppRepository {
+class SqliteAppRepository implements AppRepository, CommandStore {
   SqliteAppRepository(this._db);
 
-  final Database _db;
+
+  final DatabaseExecutor _db;
+
+  Future<T> _transaction<T>(Future<T> Function(Transaction) body) {
+    final db = _db;
+    if (db is Transaction) return body(db);
+    return (db as Database).transaction(body);
+  }
+
+  @override
+  Future<T> atomic<T>(Future<T> Function(AppRepository) action) =>
+      _transaction((tx) => action(SqliteAppRepository(tx)));
+
+  @override
+  Future<String?> anchorsFor(String taskId) async {
+    final rows=await _db.query('recurrence_links',where:'successor=?',whereArgs:[taskId]);
+    return rows.isEmpty ? null : rows.first['anchor_json'] as String;
+  }
+
+  @override
+  Future<bool> reserveSuccessor(String previous, String next, String anchors) async {
+    final rows=await _db.query('recurrence_links',where:'successor=?',whereArgs:[previous]);
+    final parent=rows.isEmpty ? null : rows.first;
+    await _db.insert('recurrence_links',{
+      'predecessor':previous,'successor':next,'series':parent?['series'] ?? previous,
+      'ordinal':((parent?['ordinal'] as int?) ?? 0)+1,'anchor_json':anchors,
+    },conflictAlgorithm:ConflictAlgorithm.ignore);
+    return Sqflite.firstIntValue(await _db.rawQuery('SELECT changes()')) == 1;
+  }
+
+  @override
+  Future<void> enqueueEffect(String scope,String token) async {
+    await _db.insert('effect_queue',{'scope':scope,'token':token},conflictAlgorithm:ConflictAlgorithm.replace);
+  }
+
+  @override
+  Future<Map<String,String>> pendingEffects() async => {
+    for(final row in await _db.query('effect_queue')) row['scope'] as String:row['token'] as String,
+  };
+
+  @override
+  Future<void> acknowledge(String scope,String token) async {
+    await _db.delete('effect_queue',where:'scope=? AND token=?',whereArgs:[scope,token]);
+  }
+
+  @override
+  Future<void> saveDefinition(Habit habit,String effective) async {
+    await _db.insert('habit_versions',{'habit_id':habit.id,'effective':effective,
+      'definition':jsonEncode(habit.toJson())},conflictAlgorithm:ConflictAlgorithm.replace);
+  }
+
+  @override
+  Future<Map<String,Map<String,Habit>>> definitions() async {
+    final result=<String,Map<String,Habit>>{};
+    for(final row in await _db.query('habit_versions',orderBy:'effective DESC')){
+      (result[row['habit_id'] as String] ??= {})[row['effective'] as String]=
+          Habit.fromJson(jsonDecode(row['definition'] as String) as Map<String,dynamic>);
+    }
+    return result;
+  }
+
+  @override
+  Future<void> recordDay(String day,String reason,String score) async {
+    final rows=await _db.query('daily_revisions',where:'day=?',whereArgs:[day],orderBy:'revision DESC',limit:1);
+    if(rows.isNotEmpty && rows.first['score']==score) return;
+    await _db.insert('daily_revisions',{'day':day,'revision':rows.isEmpty ? 1 : (rows.first['revision'] as int)+1,
+        'reason':reason,'score':score,'recorded_at':DateTime.now().toUtc().toIso8601String()});
+  }
+
+  @override
+  Future<Map<String,String>> recordedDays(String start,String end) async => {
+    for(final row in await _db.rawQuery('''SELECT day,score FROM daily_revisions d
+      WHERE day BETWEEN ? AND ? AND revision=(SELECT max(revision) FROM daily_revisions WHERE day=d.day)''',[start,end]))
+      row['day'] as String:row['score'] as String,
+  };
+
 
   /// Update-then-insert. Deliberately not `INSERT OR REPLACE`: replacing a
   /// parent row would fire ON DELETE CASCADE and wipe the habit's history.
@@ -74,13 +149,14 @@ class SqliteAppRepository implements AppRepository {
 
   @override
   Future<void> upsertHabit(Habit habit) async {
-    await _db.transaction((Transaction txn) async {
+    await _transaction((Transaction txn) async {
       await _upsert(txn, 'habits', _habitToRow(habit));
     });
   }
 
   @override
   Future<void> deleteHabit(String habitId) async {
+    await _db.delete('habit_versions',where:'habit_id=?',whereArgs:[habitId]);
     await _db.delete('habits', where: 'id = ?', whereArgs: <Object?>[habitId]);
   }
 
@@ -154,7 +230,7 @@ class SqliteAppRepository implements AppRepository {
 
   @override
   Future<void> upsertCategory(HabitCategory c) async {
-    await _db.transaction((Transaction txn) async {
+    await _transaction((Transaction txn) async {
       await _upsert(txn, 'categories', <String, Object?>{
         'id': c.id,
         'name': c.name,
@@ -272,7 +348,7 @@ class SqliteAppRepository implements AppRepository {
 
   @override
   Future<void> upsertNote(Note n) async {
-    await _db.transaction((Transaction txn) async {
+    await _transaction((Transaction txn) async {
       await _upsert(txn, 'notes', <String, Object?>{
         'id': n.id,
         'habit_id': n.habitId,
@@ -451,7 +527,7 @@ class SqliteAppRepository implements AppRepository {
 
   @override
   Future<void> upsertTask(Task task) async {
-    await _db.transaction((Transaction txn) async {
+    await _transaction((Transaction txn) async {
       final Map<String, Object?> row = <String, Object?>{
         'id': task.id,
         'title': task.title.trim(),
@@ -708,7 +784,7 @@ class SqliteAppRepository implements AppRepository {
   Future<void> deleteAppUsageRecordsForDate(String dateKey) async {
     final DateTime day = DateTime.tryParse(dateKey) ?? DateTime.now();
     final DateTime start = DateTime(day.year, day.month, day.day);
-    final DateTime end = start.add(const Duration(days: 1));
+    final DateTime end = addDays(start,1);
     await _db.delete('app_usage_records', where: 'start_at < ? AND end_at > ?', whereArgs: <Object?>[end.toIso8601String(), start.toIso8601String()]);
   }
 

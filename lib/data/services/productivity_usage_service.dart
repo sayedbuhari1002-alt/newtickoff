@@ -61,9 +61,10 @@ class ProductivityUsageService {
     }
 
     final DateTime start = DateTime(day.year, day.month, day.day);
-    final DateTime end = start.add(const Duration(days: 1));
+    final DateTime end = DateTime(start.year,start.month,start.day+1);
     final List<String> packages = packageToCategory.keys.toList();
 
+    bool complete=true;
     List<dynamic> rawEvents = <dynamic>[];
     try {
       rawEvents = await _channel.invokeListMethod<dynamic>('queryUsageEvents', <String, Object?>{
@@ -71,10 +72,12 @@ class ProductivityUsageService {
         'startMillis': start.subtract(const Duration(days: 1)).millisecondsSinceEpoch,
         'endMillis': end.millisecondsSinceEpoch,
         'packageNames': packages,
-      }) ?? <dynamic>[];
+      }) ?? (throw StateError('No event response from Android.'));
     } on MissingPluginException {
+      complete=false;
       // The native aggregate query below can still supply daily usage.
     } on PlatformException {
+      complete=false;
       // Keep the independent aggregate result rather than losing all tracking.
     }
 
@@ -91,7 +94,7 @@ class ProductivityUsageService {
       final DateTime from = rawFrom.isBefore(start) ? start : rawFrom;
       final DateTime to = rawTo.isAfter(end) ? end : rawTo;
       if (!to.isAfter(from)) continue;
-      final String id = 'usage_${packageName}_${startMillis}_$endMillis'.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      final String id = 'usage_${_dateKey(start)}_${packageName}_${startMillis}_$endMillis'.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
       sessions.add(AppUsageRecord(
         id: id,
         categoryId: category.id,
@@ -158,7 +161,8 @@ class ProductivityUsageService {
       ));
     }
     dailyTotals.sort((AppUsageDailyTotal a, AppUsageDailyTotal b) => a.packageName.compareTo(b.packageName));
-    return UsageDayResult(sessions: sessions, dailyTotals: dailyTotals);
+    return UsageDayResult(sessions:sessions,dailyTotals:dailyTotals,
+        complete:complete && !dailyTotals.any((t)=>t.androidForegroundMillis>0 && t.reconstructedMillis==0));
   }
 
   String _dateKey(DateTime date) =>
@@ -166,7 +170,8 @@ class ProductivityUsageService {
 }
 
 class UsageDayResult {
-  const UsageDayResult({required this.sessions, required this.dailyTotals});
+  final bool complete;
+  const UsageDayResult({this.complete=false,required this.sessions, required this.dailyTotals});
   final List<AppUsageRecord> sessions;
   final List<AppUsageDailyTotal> dailyTotals;
 }

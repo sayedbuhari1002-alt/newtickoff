@@ -23,7 +23,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
   bool _syncingUsage = false;
   bool? _usagePermission;
   Map<String, String> _installedAppLabels = <String, String>{};
-  String? _autoRefreshRequestedForDate;
+  bool _usageStale=false;
 
   @override
   void initState() {
@@ -42,7 +42,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _autoRefreshRequestedForDate = null;
+
       _loadUsagePermission();
       _loadInstalledAppLabels();
     }
@@ -64,7 +64,13 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
 
   Future<void> _loadUsagePermission() async {
     final bool permitted = await ProductivityUsageService.instance.hasPermission();
-    if (mounted) setState(() => _usagePermission = permitted);
+    if(!mounted) return;
+    setState(()=>_usagePermission=permitted);
+    if(!permitted || !_isToday) return;
+    final data=await ref.read(appDataProvider.future);
+    if(mounted && _isToday && data.distractionCategories.any((v)=>v.autoTrack && v.packageNames.isNotEmpty)){
+      await _refreshUsage(data,showMessage:false);
+    }
   }
 
   DateTime? _scoringModelStartDate(AppData data) {
@@ -413,6 +419,10 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
 
   Future<void> _refreshUsage(AppData data, {bool showMessage = true}) async {
     if (!mounted) return;
+    if(_syncingUsage || !_isToday) return;
+    final requested=_selectedDate;
+    final notifier=ref.read(appDataProvider.notifier);
+    final generation=notifier.beginUsageCapture();
     setState(() => _syncingUsage = true);
     try {
       final ProductivityUsageService service = ProductivityUsageService.instance;
@@ -423,14 +433,18 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
         if (mounted && showMessage) _message('Enable Usage Access for Tazkiyane, then return and tap Refresh app usage.');
         return;
       }
-      final UsageDayResult usage = await service.readUsageForDay(day: _selectedDate, categories: data.distractionCategories);
-      await ref.read(appDataProvider.notifier).replaceAutomaticUsageForDate(
-        _selectedDate,
+      final UsageDayResult usage = await service.readUsageForDay(day: requested, categories: data.distractionCategories);
+      if(!mounted) return;
+      if(!usage.complete || !await service.hasPermission()) throw StateError('Usage data is incomplete.');
+      await notifier.replaceAutomaticUsageForDate(
+        requested,
         usage.sessions,
-        dailyTotals: usage.dailyTotals,
+        dailyTotals: usage.dailyTotals,generation:generation,rules:data.distractionCategories,
       );
-      if (mounted && showMessage) _message('App usage refreshed for ${_dateLabel(_selectedDate)}.');
+      _usageStale=false;
+      if (mounted && showMessage) _message('App usage refreshed for ${_dateLabel(requested)}.');
     } catch (error) {
+      _usageStale=true;
       if (mounted && showMessage) _message('Usage tracking could not be refreshed: $error');
     } finally {
       if (mounted) setState(() => _syncingUsage = false);
@@ -466,17 +480,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
   }
 
   Widget _buildContent(AppData data) {
-    final String selectedKey = _dateKey(_selectedDate);
-    final DateTime selectedDay = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day);
-    final DateTime now = DateTime.now();
-    final DateTime today = DateTime(now.year, now.month, now.day);
-    final bool hasAutoTrackedCategories = data.distractionCategories.any((DistractionCategory value) => value.autoTrack && value.packageNames.isNotEmpty);
-    if (_usagePermission == true && hasAutoTrackedCategories && !selectedDay.isAfter(today) && _autoRefreshRequestedForDate != selectedKey) {
-      _autoRefreshRequestedForDate = selectedKey;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _dateKey(_selectedDate) == selectedKey) _refreshUsage(data, showMessage: false);
-      });
-    }
+    final today=ref.watch(todayProvider);
     final ProductivityEngine engine = const ProductivityEngine();
     final ProductivityDayScore score = engine.calculateDay(
       date: _selectedDate,
@@ -516,7 +520,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
     final List<RecommendedTask> suggestedTasks = engine.recommendTasks(
       tasks: data.tasks,
       date: today,
-      remainingTarget: (todayScore.target - todayScore.netScore).clamp(0, double.infinity).toDouble(),
+      remainingTarget: todayScore.remaining,
     );
     return ListView(
       padding: const EdgeInsets.fromLTRB(AppDimens.pagePadding, 4, AppDimens.pagePadding, 32),
@@ -604,12 +608,13 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
       Row(children: <Widget>[const Expanded(child: Text('Daily productivity score', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15))), Text('${score.netScore.toStringAsFixed(1)} / ${score.target.toStringAsFixed(1)}', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19, color: AppColors.gold))]),
       const SizedBox(height: 12),
+      if(score.deficit>0) Text('Deficit · ${score.deficit.toStringAsFixed(1)} points'),
       ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: score.targetProgress, minHeight: 10, backgroundColor: AppColors.border, color: AppColors.gold)),
       const SizedBox(height: 14),
       Row(children: <Widget>[
         Expanded(child: _ScoreMetric(label: 'Earned', value: score.achievementPoints, icon: Icons.add_circle_outline, color: const Color(0xFF81C784))),
         Expanded(child: _ScoreMetric(label: 'Penalties', value: score.penaltyPoints, icon: Icons.remove_circle_outline, color: AppColors.danger)),
-        Expanded(child: _ScoreMetric(label: 'Remaining', value: (score.target - score.netScore).clamp(0, double.infinity).toDouble(), icon: Icons.flag_outlined, color: AppColors.gold)),
+        Expanded(child: _ScoreMetric(label: 'Remaining', value: score.remaining, icon: Icons.flag_outlined, color: AppColors.gold)),
       ]),
       const SizedBox(height: 8),
       Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () => _editTarget(data), icon: const Icon(Icons.tune_rounded, size: 17), label: Text(data.productivityTargetOverrides.containsKey(_dateKey(_selectedDate)) ? 'Edit date target' : 'Change target'))),
@@ -669,9 +674,10 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
           const Text('Automatic app usage', style: TextStyle(fontWeight: FontWeight.w600)),
           Text(_usagePermission == true ? 'Usage Access enabled' : 'Enable Android Usage Access to track selected apps', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
         ])),
-        TextButton.icon(onPressed: _syncingUsage ? null : () => _refreshUsage(data), icon: _syncingUsage ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.sync_rounded, size: 17), label: const Text('Refresh')),
+        TextButton.icon(onPressed: _syncingUsage || !_isToday ? null : () => _refreshUsage(data), icon: _syncingUsage ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.sync_rounded, size: 17), label: const Text('Refresh')),
       ]),
       const SizedBox(height: 8),
+      if(!_isToday) const _Muted('Saved usage for this date') else if(_usageStale) const _Muted('Usage incomplete. Showing the last saved sessions.'),
       if (data.distractionCategories.isEmpty) const _Muted('Create a distraction category, then choose installed apps to monitor automatically. You can also record distraction time manually.'),
       for (final DistractionCategory category in data.distractionCategories)
         ListTile(

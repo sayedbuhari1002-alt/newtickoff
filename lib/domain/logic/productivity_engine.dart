@@ -1,3 +1,4 @@
+import 'habit_engine.dart';
 import '../models/models.dart';
 import 'task_engine.dart';
 
@@ -29,6 +30,8 @@ class ProductivityDayScore {
   final double rawNetScore;
   final List<ProductivityContribution> contributions;
   final List<ProductivityContribution> penalties;
+  double get remaining => (target-rawNetScore).clamp(0,double.infinity).toDouble();
+  double get deficit => (-rawNetScore).clamp(0,double.infinity).toDouble();
   double get targetProgress => target <= 0 ? 0 : (netScore / target).clamp(0, 1).toDouble();
 }
 
@@ -41,6 +44,9 @@ class RecommendedTask {
 
 class ProductivityEngine {
   const ProductivityEngine();
+
+  double baseline(TaskProgressEvent event,String mode,double target) =>
+      (mode=='count' && target>0 ? event.previousValue*100/target : event.previousPercent).clamp(0,100).toDouble();
 
   ProductivityDayScore calculateDay({
     required DateTime date,
@@ -58,7 +64,7 @@ class ProductivityEngine {
     DateTime? currentStateScoringStartDate,
   }) {
     final DateTime start = DateTime(date.year, date.month, date.day);
-    final DateTime end = start.add(const Duration(days: 1));
+    final DateTime end = DateTime(start.year,start.month,start.day+1);
     final String key = _dateKey(date);
     final List<ProductivityContribution> positive = <ProductivityContribution>[];
     final List<ProductivityContribution> negative = <ProductivityContribution>[];
@@ -72,15 +78,15 @@ class ProductivityEngine {
       // Today's points use the current habit configuration and saved input.
       // Earlier dates continue to use the configuration snapshot stored with
       // that day's CompletionRecord, so later habit edits do not rewrite them.
-      final String recordedType = isToday ? habit.type.name : (record.habitType ?? habit.type.name);
-      if (recordedType == HabitType.quit.name) {
+      final outcome=HabitDay(habit,record,historical:!isToday);
+      if (outcome.quit) {
         final double penalty = isToday ? habit.quitPenalty : (record.quitPenalty ?? habit.quitPenalty);
-        if (record.slipped && penalty > 0) {
-          negative.add(ProductivityContribution(label: habit.title, points: penalty, kind: 'Quit Habit slip', detail: 'Explicit slip recorded'));
+        if (outcome.slipped && penalty > 0) {
+          negative.add(ProductivityContribution(label: habit.title, points: penalty, kind: 'Quit Habit slip', detail: 'Daily slip'));
         }
         continue;
       }
-      final double fraction = isToday ? _currentHabitFraction(habit, record) : _habitFraction(habit, record);
+      final double fraction = outcome.fraction;
       if (fraction > 0) {
         final double pointValue = isToday ? habit.productivityPoints : (record.productivityPoints ?? habit.productivityPoints);
         positive.add(ProductivityContribution(label: habit.title, points: pointValue * fraction, kind: 'Build Habit', detail: '${(fraction * 100).toStringAsFixed(0)}% completion'));
@@ -225,8 +231,9 @@ class ProductivityEngine {
       }
     }
 
-    final double earned = positive.fold<double>(0, (double total, ProductivityContribution c) => total + c.points);
-    final double penalties = negative.fold<double>(0, (double total, ProductivityContribution c) => total + c.points);
+    double total(List<ProductivityContribution> items) => items.fold<int>(0,(sum,item)=>sum+(item.points*1000000).round())/1000000;
+    final double earned = total(positive);
+    final double penalties = total(negative);
     final double raw = earned - penalties;
     return ProductivityDayScore(
       date: start,
@@ -364,7 +371,7 @@ class ProductivityEngine {
           // today, not from their absolute saved progress.
           final double startOfDayPercent = createdToday
               ? 0
-              : taskEvents.first.previousPercent.clamp(0, 100).toDouble();
+              : baseline(taskEvents.first,task.progressMode.name,task.progressTarget);
           final double netProgressToday =
               (task.progressPercent - startOfDayPercent).clamp(0, 100).toDouble();
           if (netProgressToday > 0) {
@@ -499,15 +506,17 @@ class ProductivityEngine {
     required List<TaskProgressEvent> progressEvents,
     required List<ProductivityContribution> positive,
   }) {
-    final DateTime dayEnd = DateTime(date.year, date.month, date.day, 23, 59, 59, 999);
+    final DateTime dayEnd = DateTime(date.year, date.month, date.day+1);
     final Map<String, Task> taskById = <String, Task>{for (final Task task in tasks) task.id: task};
     final Map<String, TaskActivity> latestSnapshotByTask = <String, TaskActivity>{};
     final Map<String, List<TaskProgressEvent>> progressEventsOnDay =
         <String, List<TaskProgressEvent>>{};
     final Set<String> createdOnDay = <String>{};
+    final deleted=<String>{};
 
     for (final TaskActivity activity in activities) {
-      if ((activity.entityType != 'task' && activity.entityType != 'subtask') || activity.occurredAt.isAfter(dayEnd)) continue;
+      if ((activity.entityType != 'task' && activity.entityType != 'subtask') || !activity.occurredAt.isBefore(dayEnd)) continue;
+      if(activity.eventType=="task_deleted") deleted.add(activity.taskId);
       final TaskActivity? previous = latestSnapshotByTask[activity.taskId];
       if (previous == null || !activity.occurredAt.isBefore(previous.occurredAt)) {
         latestSnapshotByTask[activity.taskId] = activity;
@@ -532,6 +541,7 @@ class ProductivityEngine {
     final Set<String> taskIds = <String>{...latestSnapshotByTask.keys, ...taskById.keys};
     final Set<String> legacyTaskIds = <String>{};
     for (final String taskId in taskIds) {
+      if(deleted.contains(taskId)) continue;
       final Task? task = taskById[taskId];
       final TaskActivity? latest = latestSnapshotByTask[taskId];
       final Map<String, dynamic> snapshot = latest?.snapshot ?? <String, dynamic>{};
@@ -584,7 +594,7 @@ class ProductivityEngine {
         final double startOfDayPercent = createdThatDay
             ? 0
             : dayEvents.isNotEmpty
-                ? dayEvents.first.previousPercent.clamp(0, 100).toDouble()
+                ? baseline(dayEvents.first,progressMode,progressTarget)
                 : cumulativePercent;
         final double netProgressThatDay =
             (cumulativePercent - startOfDayPercent).clamp(0, 100).toDouble();
@@ -666,7 +676,7 @@ class ProductivityEngine {
             a.occurredAt.compareTo(b.occurredAt));
       if (dayEvents.isNotEmpty) {
         final double startOfDayPercent =
-            dayEvents.first.previousPercent.clamp(0, 100).toDouble();
+            dayEvents.first.previousPercent.clamp(0,100).toDouble();
         final double endOfDayPercent =
             dayEvents.last.newPercent.clamp(0, 100).toDouble();
         final double netProgressThatDay =
@@ -712,37 +722,6 @@ class ProductivityEngine {
           kind: 'Task', detail: 'Completed (legacy activity)',
         ));
       }
-    }
-  }
-
-  double _currentHabitFraction(Habit habit, CompletionRecord record) {
-    switch (habit.tracking) {
-      case TrackingMethod.tick:
-        return record.done ? 1 : 0;
-      case TrackingMethod.count:
-        final double goal = habit.dailyGoal ?? 1;
-        return goal <= 0 ? 0 : (record.count / goal).clamp(0, 1).toDouble();
-      case TrackingMethod.checklist:
-        final Set<String> activeIds = habit.checklist.map((ChecklistItem item) => item.id).toSet();
-        if (activeIds.isEmpty) return 0;
-        final int checked = record.checkedItemIds.intersection(activeIds).length;
-        return (checked / activeIds.length).clamp(0, 1).toDouble();
-    }
-  }
-
-  double _habitFraction(Habit habit, CompletionRecord record) {
-    switch (record.trackingMethod ?? habit.tracking.name) {
-      case 'tick':
-        return record.done ? 1 : 0;
-      case 'count':
-        final double goal = record.dailyGoalSnapshot ?? habit.dailyGoal ?? 1;
-        return goal <= 0 ? 0 : (record.count / goal).clamp(0, 1).toDouble();
-      case 'checklist':
-        final Set<String> checklistIds = record.checklistItemIds ?? habit.checklist.map((ChecklistItem item) => item.id).toSet();
-        if (checklistIds.isEmpty) return 0;
-        return (record.checkedItemIds.intersection(checklistIds).length / checklistIds.length).clamp(0, 1).toDouble();
-      default:
-        return 0;
     }
   }
 
