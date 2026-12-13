@@ -234,7 +234,7 @@ class ProductivityEngine {
     double total(List<ProductivityContribution> items) => items.fold<int>(0,(sum,item)=>sum+(item.points*1000000).round())/1000000;
     final double earned = total(positive);
     final double penalties = total(negative);
-    final double raw = earned - penalties;
+    final double raw = ((earned - penalties)*1000000).round()/1000000;
     return ProductivityDayScore(
       date: start,
       target: target,

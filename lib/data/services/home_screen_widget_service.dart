@@ -7,6 +7,7 @@ import '../../core/utils/date_utils.dart';
 import '../../domain/models/models.dart';
 import '../../domain/logic/productivity_engine.dart';
 import '../../state/app_data.dart';
+import '../../state/score_book.dart';
 
 /// Publishes task schedule data for the native Android home-screen widget.
 /// The native provider filters this saved list against today's date, so its
@@ -37,19 +38,7 @@ class HomeScreenWidgetService {
           .toList();
       final DateTime today = DateTime.now();
       final ProductivityEngine engine = const ProductivityEngine();
-      final ProductivityDayScore score = engine.calculateDay(
-        date: today,
-        target: data.targetForDate(today),
-        habits: data.habits,
-        completions: data.completions,
-        tasks: data.tasks,
-        activities: data.taskActivities,
-        progressEvents: data.taskProgressEvents,
-        assignments: const <Assignment>[],
-        distractionCategories: data.distractionCategories,
-        distractionLogs: data.distractionLogs,
-        appUsageRecords: data.appUsageRecords,
-      );
+      final score=ScoreBook(data,today).read(today);
       final List<RecommendedTask> recommendations = engine.recommendTasks(
         tasks: data.tasks,
         date: today,
@@ -67,9 +56,9 @@ class HomeScreenWidgetService {
         }).toList(),
       });
       if (snapshot == _lastSnapshot) return;
-      _lastSnapshot = snapshot;
       await HomeWidget.saveWidgetData<String>('tazkiyane_tasks_snapshot', snapshot);
       await HomeWidget.updateWidget(name: providerName);
+      _lastSnapshot = snapshot;
     } catch (error, stackTrace) {
       debugPrint('Could not refresh Tazkiyane home-screen widget: $error');
       debugPrintStack(stackTrace: stackTrace);

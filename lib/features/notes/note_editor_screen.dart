@@ -440,7 +440,7 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final AppData? data = ref.watch(appDataProvider).valueOrNull;
+    final AppData? data = ref.watch(journalQueryProvider).valueOrNull;
     if (data == null) {
       return Scaffold(
         appBar: AppBar(),

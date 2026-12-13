@@ -53,7 +53,7 @@ class _TaskAnalyticsScreenState extends ConsumerState<TaskAnalyticsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final AppData? data = ref.watch(appDataProvider).valueOrNull;
+    final AppData? data = ref.watch(taskQueryProvider).valueOrNull;
     if (data == null) return Scaffold(appBar: widget.embedded ? null : AppBar(title: const Text('Task Analytics')), body: const Center(child: CircularProgressIndicator()));
     final Task? selectedTask = widget.taskId == null ? null : data.taskById(widget.taskId!);
     final List<Task> tasks = selectedTask == null ? data.tasks : <Task>[selectedTask];

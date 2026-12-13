@@ -510,7 +510,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final AppData? data = ref.watch(appDataProvider).valueOrNull;
+    final AppData? data = ref.watch(taskQueryProvider).valueOrNull;
     final Task? existing = widget.taskId == null ? null : data?.taskById(widget.taskId!);
     if (!_initialised) {
       if (existing != null) {

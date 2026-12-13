@@ -59,7 +59,7 @@ class TaskTemplatesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<AppData> async = ref.watch(appDataProvider);
+    final AsyncValue<AppData> async = ref.watch(taskQueryProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Task Templates')),
       body: async.when(

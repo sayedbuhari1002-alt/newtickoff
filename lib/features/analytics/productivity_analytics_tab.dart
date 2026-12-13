@@ -5,9 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../domain/logic/productivity_engine.dart';
-import '../../domain/models/models.dart';
+import '../../core/utils/date_utils.dart' show addDays;
 import '../../state/app_data.dart';
-import '../../state/app_settings.dart';
+import '../../state/score_book.dart';
 import '../../state/app_state.dart';
 
 /// Productivity analytics embedded in the unified Analytics destination.
@@ -29,49 +29,25 @@ class _ProductivityAnalyticsTabState
 
   @override
   Widget build(BuildContext context) {
-    final AppData? data = ref.watch(appDataProvider).valueOrNull;
+    final AppData? data = ref.watch(productivityQueryProvider).valueOrNull;
     if (data == null) {
       return const Scaffold(
         body: Center(child: CircularProgressIndicator()),
       );
     }
 
-    final DateTime now = DateTime.now();
-    final DateTime today = DateTime(now.year, now.month, now.day);
+    final today=ref.watch(todayProvider);
     final DateTime start = switch (_range) {
-      _ProductivityRange.week => today.subtract(const Duration(days: 6)),
-      _ProductivityRange.month => today.subtract(const Duration(days: 29)),
-      _ProductivityRange.quarter => today.subtract(const Duration(days: 89)),
+      _ProductivityRange.week => addDays(today,-6),
+      _ProductivityRange.month => addDays(today,-29),
+      _ProductivityRange.quarter => addDays(today,-89),
       _ProductivityRange.year => DateTime(today.year, today.month - 11, 1),
     };
 
-    final String? rawStart =
-        data.settings[AppSettingKeys.productivityScoringStartDate];
-    final DateTime? parsedStart =
-        rawStart == null ? null : DateTime.tryParse(rawStart);
-    final DateTime? scoringStart = parsedStart == null
-        ? null
-        : DateTime(parsedStart.year, parsedStart.month, parsedStart.day);
-    final ProductivityEngine engine = const ProductivityEngine();
-    final List<_DailyScore> daily = <_DailyScore>[];
-    for (DateTime date = start;
-        !date.isAfter(today);
-        date = date.add(const Duration(days: 1))) {
-      final ProductivityDayScore score = engine.calculateDay(
-        date: date,
-        target: data.targetForDate(date),
-        habits: data.habits,
-        completions: data.completions,
-        tasks: data.tasks,
-        activities: data.taskActivities,
-        progressEvents: data.taskProgressEvents,
-        assignments: const <Assignment>[],
-        distractionCategories: data.distractionCategories,
-        distractionLogs: data.distractionLogs,
-        appUsageRecords: data.appUsageRecords,
-        today: today,
-        currentStateScoringStartDate: scoringStart,
-      );
+    final book=ScoreBook(data,today);
+    final daily=<_DailyScore>[];
+    for(var date=start;!date.isAfter(today);date=addDays(date,1)){
+      final score=book.read(date);
       daily.add(_DailyScore(date: date, score: score));
     }
 

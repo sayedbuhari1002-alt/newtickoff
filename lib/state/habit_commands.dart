@@ -77,6 +77,9 @@ extension _HabitCommands on _Change {
 
   /// Permanently deletes a habit, its history, achievements and notes.
   Future<void> deleteHabit(String habitId) async {
+    for(final old in _current.notes.where((n)=>n.habitId==habitId)){
+      orphans.addAll([...old.photoPaths,...old.audioPaths,...old.videoPaths]);
+    }
     await _repo.deleteHabit(habitId);
     final AppData data = _current;
     final Map<String, Map<String, CompletionRecord>> completions =
@@ -86,6 +89,7 @@ extension _HabitCommands on _Change {
         Map<String, Map<int, String>>.of(data.achievements)..remove(habitId);
     _current = (
       data.copyWith(
+        versions:{...data.versions}..remove(habitId),
         habits: data.habits.where((Habit h) => h.id != habitId).toList(),
         completions: completions,
         achievements: achievements,
@@ -108,6 +112,7 @@ extension _HabitCommands on _Change {
     final AppData data = _current;
     habit=_engine.rulesOn(data.habitById(habit.id) ?? habit,date);
     final String key = dateKey(date);
+    changedDays.add(key);
     final DateTime now = _now;
     final CompletionRecord base =
         data.recordsFor(habit.id)[key] ??

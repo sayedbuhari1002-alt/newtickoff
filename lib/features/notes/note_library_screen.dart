@@ -20,7 +20,7 @@ class _NoteLibraryScreenState extends ConsumerState<NoteLibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final AppData? data = ref.watch(appDataProvider).valueOrNull;
+    final AppData? data = ref.watch(journalQueryProvider).valueOrNull;
     final List<Note> notes = (data?.notes ?? const <Note>[])
         .where((Note note) => note.habitId == null && note.noteType == _filter)
         .toList()

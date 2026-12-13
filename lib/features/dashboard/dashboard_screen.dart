@@ -27,7 +27,7 @@ class DashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final DateTime today = ref.watch(todayProvider);
     final DateTime selected = ref.watch(selectedDateProvider);
-    final AsyncValue<AppData> async = ref.watch(appDataProvider);
+    final AsyncValue<AppData> async = ref.watch(planningQueryProvider);
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showCreateMenu(context),

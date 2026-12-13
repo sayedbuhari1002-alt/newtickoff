@@ -158,7 +158,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final AsyncValue<AppData> async = ref.watch(appDataProvider);
+    final AsyncValue<AppData> async = ref.watch(planningQueryProvider);
     final DateTime currentDay = ref.watch(todayProvider);
     return Scaffold(
       body: SafeArea(bottom: false, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[

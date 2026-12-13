@@ -28,7 +28,31 @@ extension _DistractionCommands on _Change {
     final int index = values.indexWhere((DistractionCategory value) => value.id == category.id);
     if (index < 0) values.add(category); else values[index] = category;
     values.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    _current = (data.copyWith(distractionCategories: values));
+    // Reprice existing open-day evidence even while Android access is off.
+    final usage=<AppUsageRecord>[];
+    for(final r in data.appUsageRecords){
+      if(r.categoryId!=category.id || !isSameDay(r.startAt,_today)){
+        usage.add(r);
+        continue;
+      }
+      final revised=AppUsageRecord(id:r.id,categoryId:r.categoryId,packageName:r.packageName,
+        startAt:r.startAt,endAt:r.endAt,severityPointsPerHour:category.severityPointsPerHour,
+        dailyAllowanceMinutes:category.dailyAllowanceMinutesByPackage[r.packageName] ?? r.dailyAllowanceMinutes);
+      await _repo.upsertAppUsageRecord(revised);
+      usage.add(revised);
+    }
+    final logs=<DistractionLog>[];
+    for(final log in data.distractionLogs){
+      if(log.categoryId!=category.id || !isSameDay(log.startAt,_today)){
+        logs.add(log);
+        continue;
+      }
+      final revised=DistractionLog(id:log.id,categoryId:log.categoryId,startAt:log.startAt,
+        endAt:log.endAt,details:log.details,severityPointsPerHour:category.severityPointsPerHour);
+      await _repo.upsertDistractionLog(revised);
+      logs.add(revised);
+    }
+    _current=data.copyWith(distractionCategories:values,appUsageRecords:usage,distractionLogs:logs);
   }
 
   Future<void> deleteDistractionCategory(String id) async {
@@ -50,6 +74,8 @@ extension _DistractionCommands on _Change {
       id: log.id, categoryId: log.categoryId, startAt: log.startAt, endAt: log.endAt,
       details: log.details, severityPointsPerHour: log.severityPointsPerHour ?? category.severityPointsPerHour,
     );
+    for(final old in _current.distractionLogs.where((v)=>v.id==log.id)){markInterval(old);}
+    markInterval(savedLog);
     await _repo.upsertDistractionLog(savedLog);
     final AppData data = _current;
     final List<DistractionLog> values = List<DistractionLog>.of(data.distractionLogs);
@@ -59,6 +85,7 @@ extension _DistractionCommands on _Change {
   }
 
   Future<void> deleteDistractionLog(String id) async {
+    for(final old in _current.distractionLogs.where((v)=>v.id==id)){markInterval(old);}
     await _repo.deleteDistractionLog(id);
     final AppData data = _current;
     _current = (data.copyWith(distractionLogs: data.distractionLogs.where((DistractionLog value) => value.id != id).toList()));

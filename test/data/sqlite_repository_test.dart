@@ -7,6 +7,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:tickoff_replacement/core/utils/date_utils.dart';
 import 'package:tickoff_replacement/data/database/app_database.dart';
 import 'package:tickoff_replacement/data/repositories/sqlite_app_repository.dart';
+import 'package:tickoff_replacement/data/repositories/app_repository.dart';
 import 'package:tickoff_replacement/domain/models/models.dart';
 
 /// These tests run the real SQLite schema and repository through
@@ -107,6 +108,73 @@ void main() {
 
   tearDown(() async {
     await db.close();
+  });
+
+
+
+  test('populated v12 fixture upgrades with task history and attachments intact',() async {
+    final path=p.join(await getDatabasesPath(),'architecture-v2-fixture.db');
+    await deleteDatabase(path);
+    final initial=await AppDatabase.open(path:path);
+    final task=makeStoredTask();
+    try {
+      final source=SqliteAppRepository(initial);
+      await source.upsertTask(task);
+      await source.upsertHabit(makeHabit());
+      await source.saveSetting('migration-check','keep');
+      for(final name in ['daily_revisions','habit_versions','recurrence_links','effect_queue']){
+        await initial.execute('DROP TABLE $name');
+      }
+      await initial.setVersion(12);
+    } finally {
+      await initial.close();
+    }
+    final upgraded=await AppDatabase.open(path:path);
+    try {
+      final dest=SqliteAppRepository(upgraded);
+      final migrated=(await dest.loadTasks()).single;
+      expect(migrated.photoPaths,task.photoPaths);
+      expect(migrated.subtasks.single.difficultyScore,task.subtasks.single.difficultyScore);
+      expect((await dest.loadHabits()).single.id,'h1');
+      expect((await dest.loadSettings())['migration-check'],'keep');
+      expect(await dest.pendingEffects(),isEmpty);
+      expect(await upgraded.rawQuery('PRAGMA foreign_key_check'),isEmpty);
+      expect(await upgraded.getVersion(),AppDatabase.version);
+    } finally {
+      await upgraded.close();
+      await deleteDatabase(path);
+    }
+  });
+
+  test('failure rolls back nested task writes, recurrence and effects together',() async {
+    await expectLater(repo.atomic<void>((tx) async {
+      await tx.upsertTask(makeStoredTask());
+      final store=tx as CommandStore;
+      await store.reserveSuccessor('parent','child','{}');
+      await store.enqueueEffect('task:parent','1');
+      await store.recordDay('2026-10-27','test','first');
+      throw StateError('injected');
+    }),throwsStateError);
+    expect(await repo.loadTasks(),isEmpty);
+    expect(await repo.pendingEffects(),isEmpty);
+    expect(await repo.recordedDays('2026-10-01','2026-11-01'),isEmpty);
+    expect(await repo.reserveSuccessor('parent','child','{}'),isTrue);
+    expect(await repo.reserveSuccessor('parent','another','{}'),isFalse);
+  });
+
+  test('dated rules and summaries survive another revision',() async {
+    final h=makeHabit();
+    await repo.saveDefinition(h,'2026-10-27');
+    await repo.saveDefinition(h.copyWith(productivityPoints:9),'2026-10-28');
+    expect((await repo.definitions())[h.id]!.length,2);
+    await repo.recordDay('2026-10-27','save','first');
+    await repo.recordDay('2026-10-27','edit','second');
+    expect((await repo.recordedDays('2026-10-27','2026-10-27')).values.single,'second');
+    expect((await db.query('daily_revisions')).length,2);
+    await repo.enqueueEffect('task:1','1');
+    await repo.enqueueEffect('task:1','2');
+    await repo.acknowledge('task:1','1');
+    expect((await repo.pendingEffects())['task:1'],'2');
   });
 
   test('tasks, subtasks, attachments and status round-trip in SQLite', () async {

@@ -9,7 +9,7 @@ import '../../data/services/productivity_usage_service.dart';
 import '../../domain/logic/productivity_engine.dart';
 import '../../domain/models/models.dart';
 import '../../state/app_data.dart';
-import '../../state/app_settings.dart';
+import '../../state/score_book.dart';
 import '../../state/app_state.dart';
 
 class ProductivityScreen extends ConsumerStatefulWidget {
@@ -71,12 +71,6 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
     if(mounted && _isToday && data.distractionCategories.any((v)=>v.autoTrack && v.packageNames.isNotEmpty)){
       await _refreshUsage(data,showMessage:false);
     }
-  }
-
-  DateTime? _scoringModelStartDate(AppData data) {
-    final String? stored = data.settings[AppSettingKeys.productivityScoringStartDate];
-    final DateTime? parsed = stored == null ? null : DateTime.tryParse(stored);
-    return parsed == null ? null : DateTime(parsed.year, parsed.month, parsed.day);
   }
 
   String _dateKey(DateTime date) => '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
@@ -420,6 +414,10 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
   Future<void> _refreshUsage(AppData data, {bool showMessage = true}) async {
     if (!mounted) return;
     if(_syncingUsage || !_isToday) return;
+    if(!data.distractionCategories.any((v)=>v.autoTrack && v.packageNames.isNotEmpty)){
+      if(showMessage) _message('Select an app for automatic tracking first.');
+      return;
+    }
     final requested=_selectedDate;
     final notifier=ref.read(appDataProvider.notifier);
     final generation=notifier.beginUsageCapture();
@@ -435,7 +433,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
       }
       final UsageDayResult usage = await service.readUsageForDay(day: requested, categories: data.distractionCategories);
       if(!mounted) return;
-      if(!usage.complete || !await service.hasPermission()) throw StateError('Usage data is incomplete.');
+      if(!usage.complete || !(await service.hasPermission())) throw StateError('Usage data is incomplete.');
       await notifier.replaceAutomaticUsageForDate(
         requested,
         usage.sessions,
@@ -462,7 +460,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
 
   @override
   Widget build(BuildContext context) {
-    final AsyncValue<AppData> asyncData = ref.watch(appDataProvider);
+    final AsyncValue<AppData> asyncData = ref.watch(productivityQueryProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Productivity'),
@@ -482,41 +480,14 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
   Widget _buildContent(AppData data) {
     final today=ref.watch(todayProvider);
     final ProductivityEngine engine = const ProductivityEngine();
-    final ProductivityDayScore score = engine.calculateDay(
-      date: _selectedDate,
-      target: data.targetForDate(_selectedDate),
-      habits: data.habits,
-      completions: data.completions,
-      tasks: data.tasks,
-      activities: data.taskActivities,
-      progressEvents: data.taskProgressEvents,
-      assignments: const <Assignment>[],
-      distractionCategories: data.distractionCategories,
-      distractionLogs: data.distractionLogs,
-      appUsageRecords: data.appUsageRecords,
-      currentStateScoringStartDate: _scoringModelStartDate(data),
-    );
+    final book=ScoreBook(data,today);
+    final score=book.read(_selectedDate);
     final List<DistractionLog> dayLogs = data.distractionLogs.where((DistractionLog log) => log.startAt.isBefore(DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day).add(const Duration(days: 1))) && log.endAt.isAfter(DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day))).toList();
     final List<AppUsageRecord> dayUsage = data.appUsageRecords.where((AppUsageRecord record) => record.startAt.isBefore(DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day).add(const Duration(days: 1))) && record.endAt.isAfter(DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day))).toList();
     final String selectedDateKey = _dateKey(_selectedDate);
     final List<AppUsageDailyTotal> dayUsageTotals = data.appUsageDailyTotals.where((AppUsageDailyTotal total) => total.dateKey == selectedDateKey).toList()
       ..sort((AppUsageDailyTotal a, AppUsageDailyTotal b) => b.displayMillis.compareTo(a.displayMillis));
-    final ProductivityDayScore todayScore = _isToday
-        ? score
-        : engine.calculateDay(
-            date: today,
-            target: data.targetForDate(today),
-            habits: data.habits,
-            completions: data.completions,
-            tasks: data.tasks,
-            activities: data.taskActivities,
-            progressEvents: data.taskProgressEvents,
-            assignments: const <Assignment>[],
-            distractionCategories: data.distractionCategories,
-            distractionLogs: data.distractionLogs,
-            appUsageRecords: data.appUsageRecords,
-            currentStateScoringStartDate: _scoringModelStartDate(data),
-          );
+    final todayScore=book.read(today);
     final List<RecommendedTask> suggestedTasks = engine.recommendTasks(
       tasks: data.tasks,
       date: today,
@@ -531,7 +502,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
         const SizedBox(height: 14),
         _suggestedNextCard(context, suggestedTasks),
         const SizedBox(height: 18),
-        _historyStrip(data, engine),
+        _historyStrip(book),
         const SizedBox(height: 18),
         _contributionCard(score),
         const SizedBox(height: 18),
@@ -544,7 +515,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
     BuildContext context,
     List<RecommendedTask> recommendations,
   ) => _Panel(
-        title: 'Suggested Next',
+        title: _isToday ? 'Suggested Next' : 'Suggested Next · Today',
         child: recommendations.isEmpty
             ? const _Muted(
                 'No upcoming or unscheduled tasks to suggest. New recommendations appear when you add tasks or change their dates.',
@@ -622,7 +593,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
     ]),
   );
 
-  Widget _historyStrip(AppData data, ProductivityEngine engine) {
+  Widget _historyStrip(ScoreBook book) {
     final DateTime today = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
       const Text('Recent history', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
@@ -630,8 +601,8 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
       SizedBox(height: 74, child: ListView(scrollDirection: Axis.horizontal, children: <Widget>[
         for (int i = 6; i >= 0; i--)
           Builder(builder: (BuildContext context) {
-            final DateTime day = today.subtract(Duration(days: i));
-            final ProductivityDayScore value = engine.calculateDay(date: day, target: data.targetForDate(day), habits: data.habits, completions: data.completions, tasks: data.tasks, activities: data.taskActivities, progressEvents: data.taskProgressEvents, assignments: const <Assignment>[], distractionCategories: data.distractionCategories, distractionLogs: data.distractionLogs, appUsageRecords: data.appUsageRecords, currentStateScoringStartDate: _scoringModelStartDate(data));
+            final DateTime day = DateTime(today.year,today.month,today.day-i);
+            final value=book.read(day);
             final bool selected = _dateKey(day) == _dateKey(_selectedDate);
             return Padding(padding: const EdgeInsets.only(right: 7), child: InkWell(onTap: () => setState(() => _selectedDate = day), borderRadius: BorderRadius.circular(12), child: Container(width: 62, padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 5), decoration: BoxDecoration(color: selected ? AppColors.surfaceRaised : AppColors.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: selected ? AppColors.gold : AppColors.border)), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: <Widget>[
               Text('${day.day}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),

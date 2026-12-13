@@ -43,7 +43,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final AsyncValue<AppData> async = ref.watch(appDataProvider);
+    final AsyncValue<AppData> async = ref.watch(journalQueryProvider);
     final DateTime today = ref.watch(todayProvider);
     return Scaffold(
       body: SafeArea(

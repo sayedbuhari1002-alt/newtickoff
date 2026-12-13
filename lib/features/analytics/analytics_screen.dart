@@ -224,7 +224,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final AppData? data = ref.watch(appDataProvider).valueOrNull;
+    final AppData? data = ref.watch(habitQueryProvider).valueOrNull;
     if (data == null) {
       return Scaffold(
         appBar: widget.embedded ? null : AppBar(title: const Text('Analytics')),

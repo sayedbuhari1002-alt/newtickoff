@@ -7,6 +7,8 @@ extension _JournalCommands on _Change {
     final List<Note> list = List<Note>.of(data.notes);
     final int i = list.indexWhere((Note n) => n.id == note.id);
     if (i >= 0) {
+      final previous=list[i];
+      orphans.addAll([...previous.photoPaths,...previous.audioPaths,...previous.videoPaths]);
       list[i] = note;
     } else {
       list.add(note);
@@ -15,6 +17,9 @@ extension _JournalCommands on _Change {
   }
 
   Future<void> deleteNote(String noteId) async {
+    for(final old in _current.notes.where((n)=>n.id==noteId)){
+      orphans.addAll([...old.photoPaths,...old.audioPaths,...old.videoPaths]);
+    }
     await _repo.deleteNote(noteId);
     final AppData data = _current;
     _current = (

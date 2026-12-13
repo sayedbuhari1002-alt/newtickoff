@@ -14,6 +14,8 @@ import '../domain/logic/habit_engine.dart';
 import '../domain/models/models.dart';
 import 'app_data.dart';
 import 'app_settings.dart';
+import 'score_book.dart';
+part 'feature_queries.dart';
 part 'habit_commands.dart';
 part 'task_commands.dart';
 part 'productivity_commands.dart';
@@ -33,6 +35,33 @@ class _Change {
   HabitEngine get _engine=>HabitEngine(today:_today,versions:_current.versions);
   final effects=<String,bool>{};
   final orphans=<String>{};
+  final changedDays=<String>{};
+  void markInterval(DistractionLog log){
+    for(var d=dateOnly(log.startAt);d.isBefore(log.endAt) && !d.isAfter(_today);d=addDays(d,1)){
+      changedDays.add(dateKey(d));
+    }
+  }
+
+  Future<void> updateSummaries(AppData before,String reason) async {
+    final next=_current;
+    if(next.habits!=before.habits || next.tasks!=before.tasks ||
+       next.appUsageRecords!=before.appUsageRecords || next.distractionCategories!=before.distractionCategories){
+      changedDays.add(dateKey(_today));
+    }
+    if(changedDays.isEmpty) return;
+    final book=ScoreBook(next,_today);
+    final recorded={...next.recorded};
+    final store=_repo;
+    for(final key in changedDays){
+      final d=DateTime.parse(key);
+      if(d.isAfter(_today)) continue;
+      final value=ScoreBook.encode(book.compute(d));
+      if(recorded[key]==value) continue;
+      if(store is CommandStore) await (store as CommandStore).recordDay(key,reason,value);
+      recorded[key]=value;
+    }
+    _current=next.copyWith(recorded:recorded);
+  }
   void _effect(String kind,String id,{bool requestPermissions=false}){
     final scope='$kind:$id';
     effects[scope]=requestPermissions || effects[scope]==true;
@@ -84,9 +113,11 @@ final Provider<AppRepository> repositoryProvider = Provider<AppRepository>(
   (Ref ref) => throw UnimplementedError('repositoryProvider must be overridden'),
 );
 
+final clockProvider=Provider<DateTime Function()>((ref)=>DateTime.now);
+
 /// The current calendar day. Refreshes itself just after midnight.
 final Provider<DateTime> todayProvider = Provider<DateTime>((Ref ref) {
-  final DateTime now = DateTime.now();
+  final DateTime now = ref.watch(clockProvider)();
   final DateTime today = dateOnly(now);
   final Timer timer = Timer(
     addDays(today, 1).difference(now) + const Duration(seconds: 1),
@@ -165,6 +196,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     }
 
     AppData data = AppData(
+      recorded:repo is CommandStore ? await (repo as CommandStore).recordedDays('0001-01-01',dateKey(ref.read(todayProvider))) : const {},
       versions:versions,
       habits: habits,
       categories: categories,
@@ -241,11 +273,14 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     final store=repo is CommandStore ? repo as CommandStore : null;
     final before=_current;
     final today=ref.read(todayProvider);
+    final captured=ref.read(clockProvider)();
     final token=newId();
     late _Change tx;
     Future<T> apply(AppRepository db) async {
-      tx=_Change(db,before,today,DateTime.now());
+      tx=_Change(db,before,today,DateTime(today.year,today.month,today.day,captured.hour,
+          captured.minute,captured.second,captured.millisecond,captured.microsecond));
       final result=await action(tx);
+      await tx.updateSummaries(before,name);
       if(db is CommandStore){
         final commands=db as CommandStore;
         for(final key in tx.effects.keys){
@@ -293,7 +328,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     final AppData data = _current;
     for (final String path in paths.toSet()) {
       final bool taskStillUses = data.tasks.any((Task t) => t.photoPaths.contains(path) || t.audioPaths.contains(path));
-      final bool noteStillUses = data.notes.any((Note n) => n.photoPaths.contains(path) || n.audioPaths.contains(path));
+      final bool noteStillUses = data.notes.any((Note n) => n.photoPaths.contains(path) || n.audioPaths.contains(path) || n.videoPaths.contains(path));
       final bool templateStillUses = data.taskTemplates.any((TaskTemplate template) =>
           template.photoPaths.contains(path) || template.audioPaths.contains(path));
       if (taskStillUses || noteStillUses || templateStillUses || path.trim().isEmpty) continue;
@@ -375,7 +410,7 @@ final reminderPermissionProvider =
 /// Stats for every habit, recomputed only when data or the date changes.
 final Provider<Map<String, HabitStats>> habitStatsProvider =
     Provider<Map<String, HabitStats>>((Ref ref) {
-  final AppData? data = ref.watch(appDataProvider).valueOrNull;
+  final AppData? data = ref.watch(habitQueryProvider).valueOrNull;
   if (data == null) return const <String, HabitStats>{};
   final HabitEngine engine = ref.watch(habitEngineProvider);
   return <String, HabitStats>{
@@ -386,7 +421,7 @@ final Provider<Map<String, HabitStats>> habitStatsProvider =
 
 /// Overall Habit Score as a percentage (0..100).
 final Provider<double> overallScoreProvider = Provider<double>((Ref ref) {
-  final AppData? data = ref.watch(appDataProvider).valueOrNull;
+  final AppData? data = ref.watch(habitQueryProvider).valueOrNull;
   if (data == null) return 0;
   final Map<String, HabitStats> stats = ref.watch(habitStatsProvider);
   final HabitEngine engine = ref.watch(habitEngineProvider);

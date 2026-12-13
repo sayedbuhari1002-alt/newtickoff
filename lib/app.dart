@@ -86,10 +86,9 @@ class _TickOffAppState extends ConsumerState<TickOffApp>
 
   @override
   Widget build(BuildContext context) {
-    final AppData? data = ref.watch(appDataProvider).valueOrNull;
-    final String themeId = data?.settings[AppSettingKeys.theme] ?? AppColors.obsidian;
+    final themeId=ref.watch(appDataProvider.select((v)=>v.valueOrNull?.settings[AppSettingKeys.theme])) ?? AppColors.obsidian;
     final ThemeData selectedTheme = AppTheme.forId(themeId);
-    ref.listen<AsyncValue<AppData>>(appDataProvider, (previous, next) {
+    ref.listen<AsyncValue<AppData>>(productivityQueryProvider, (previous, next) {
       final AppData? latest = next.valueOrNull;
       if (latest != null) unawaited(HomeScreenWidgetService.update(latest));
     });
@@ -99,7 +98,7 @@ class _TickOffAppState extends ConsumerState<TickOffApp>
       systemNavigationBarColor: AppColors.background,
       systemNavigationBarIconBrightness: AppColors.isLight ? Brightness.dark : Brightness.light,
     ));
-    if (data != null) unawaited(HomeScreenWidgetService.update(data));
+
     return MaterialApp.router(
       title: 'Tazkiyane',
       debugShowCheckedModeBanner: false,

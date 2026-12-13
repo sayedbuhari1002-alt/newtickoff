@@ -22,7 +22,7 @@ class TaskDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<AppData> async = ref.watch(appDataProvider);
+    final AsyncValue<AppData> async = ref.watch(taskQueryProvider);
     final bool canPop = context.canPop();
     void goBack() {
       if (context.canPop()) {

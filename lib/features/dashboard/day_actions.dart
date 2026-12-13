@@ -219,7 +219,7 @@ Future<void> showChecklistSheet(
     builder: (BuildContext sheetContext) {
       return Consumer(
         builder: (BuildContext context, WidgetRef ref, Widget? _) {
-          final AppData? data = ref.watch(appDataProvider).valueOrNull;
+          final AppData? data = ref.watch(habitQueryProvider).valueOrNull;
           final Habit current = data?.habitById(habit.id) ?? habit;
           final CompletionRecord? record =
               data?.recordsFor(habit.id)[dateKey(date)];
