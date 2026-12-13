@@ -30,7 +30,7 @@ class _TickOffAppState extends ConsumerState<TickOffApp>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     TaskReminderService.instance.setTaskActionHandler(
-      (String taskId, String actionId) async {
+      (String taskId, String actionId,String? version) async {
         try {
           await ref.read(appDataProvider.future);
           if (!mounted) return;
@@ -42,13 +42,17 @@ class _TickOffAppState extends ConsumerState<TickOffApp>
               if (task == null) return;
               final router = ref.read(appRouterProvider);
 
+              if(version!=null && version!=task.updatedAt.toIso8601String()){
+                router.push(AppRoutes.taskDetail(taskId));
+                return;
+              }
               if (actionId == TaskReminderService.actionPostponeTask) {
                 router.push(AppRoutes.taskEdit(taskId));
                 return;
               }
               if (actionId == TaskReminderService.actionMarkTaskCompleted) {
                 final AppDataNotifier notifier = ref.read(appDataProvider.notifier);
-                await notifier.completeFromNotification(taskId);
+                await notifier.completeFromNotification(taskId,expectedVersion:task.updatedAt);
                 return;
               }
               router.push(AppRoutes.taskDetail(taskId));

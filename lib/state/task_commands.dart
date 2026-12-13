@@ -288,14 +288,16 @@ extension _TaskCommands on _Change {
     final AppData data = _current;
     final Task? root = data.taskById(taskId);
     if (root == null) return;
+    DateTime? later(DateTime? d)=>d==null ? null : DateTime(d.year,d.month,d.day+days,d.hour,d.minute,d.second,d.millisecond,d.microsecond);
     final List<Task> affected = <Task>[root, ...data.childrenForTask(taskId)];
     for (final Task task in affected) {
       final Task updated = task.copyWith(
-        dueAt: task.dueAt?.add(Duration(days: days)),
-        reminderAt: task.reminderAt?.add(Duration(days: days)),
+        scheduledDate:later(task.scheduledDate),
+        dueAt:later(task.dueAt),
+        reminderAt: later(task.reminderAt),
         subtasks: task.subtasks.map((Subtask subtask) => subtask.copyWith(
-          dueAt: subtask.dueAt?.add(Duration(days: days)),
-          reminderAt: subtask.reminderAt?.add(Duration(days: days)),
+          dueAt: later(subtask.dueAt),
+          reminderAt: later(subtask.reminderAt),
         )).toList(),
         updatedAt: _now,
       );

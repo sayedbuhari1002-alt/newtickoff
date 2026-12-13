@@ -108,13 +108,21 @@ extension _DistractionCommands on _Change {
         throw StateError('A saved session crosses a day boundary.');
       }
     }
-    final prior=_current.appUsageDailyTotals.where((v)=>v.dateKey==key);
+    // Keep evidence collected before a package was deselected. It must
+    // neither block refresh of other apps nor disappear during replacement.
+    final active={for(final c in _current.distractionCategories) if(c.autoTrack) ...c.packageNames};
+    final prior=_current.appUsageDailyTotals.where((v)=>v.dateKey==key && active.contains(v.packageName));
+    final retained=_current.appUsageRecords.where((r)=>dateKey(r.startAt)==key && !active.contains(r.packageName));
+    final retainedTotals=_current.appUsageDailyTotals.where((r)=>r.dateKey==key && !active.contains(r.packageName));
+    if(records.any((r)=>!active.contains(r.packageName)) || dailyTotals.any((v)=>!active.contains(v.packageName))){
+      throw StateError('App selection changed during refresh.');
+    }
     for(final old in prior){
       if(!dailyTotals.any((v)=>v.packageName==old.packageName && v.reconstructedMillis>=old.reconstructedMillis)){
         throw StateError('Incomplete usage coverage. Saved usage retained.');
       }
     }
-    if(records.isEmpty && _current.appUsageRecords.any((v)=>dateKey(v.startAt)==key)){
+    if(records.isEmpty && _current.appUsageRecords.any((v)=>dateKey(v.startAt)==key && active.contains(v.packageName))){
       throw StateError('No new usage evidence. Saved usage retained.');
     }
     await _repo.deleteAppUsageRecordsForDate(key);
@@ -123,7 +131,7 @@ extension _DistractionCommands on _Change {
       for (final DistractionCategory value in _current.distractionCategories) value.id: value,
     };
     final List<AppUsageRecord> savedRecords = <AppUsageRecord>[];
-    for (final AppUsageRecord record in records) {
+    for (final AppUsageRecord record in [...records,...retained]) {
       if (!record.endAt.isAfter(record.startAt)) continue;
       final DistractionCategory? category = categories[record.categoryId];
       final AppUsageRecord saved = AppUsageRecord(
@@ -136,7 +144,7 @@ extension _DistractionCommands on _Change {
       savedRecords.add(saved);
     }
     final List<AppUsageDailyTotal> savedTotals = <AppUsageDailyTotal>[];
-    for (final AppUsageDailyTotal total in dailyTotals) {
+    for (final AppUsageDailyTotal total in [...dailyTotals,...retainedTotals]) {
       if (total.dateKey != key || !categories.containsKey(total.categoryId)) continue;
       await _repo.upsertAppUsageDailyTotal(total);
       savedTotals.add(total);

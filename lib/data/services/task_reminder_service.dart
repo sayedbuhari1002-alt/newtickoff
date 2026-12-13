@@ -26,7 +26,7 @@ class ReminderPermissionStatus {
 }
 
 typedef TaskNotificationActionHandler =
-    Future<void> Function(String taskId, String actionId);
+    Future<void> Function(String taskId, String actionId, String? version);
 
 /// Local-only reminder scheduling. Task alarms are one-shot exact alarms;
 /// habit alarms are weekly recurring exact alarms (one alarm per selected
@@ -49,7 +49,7 @@ class TaskReminderService {
   final Map<String, Future<void>> _scheduleQueues = <String, Future<void>>{};
   String? _lastSchedulingIssue;
   TaskNotificationActionHandler? _taskActionHandler;
-  ({String taskId, String actionId})? _pendingAction;
+  ({String taskId, String actionId,String? version})? _pendingAction;
 
   String? get lastSchedulingIssue => _lastSchedulingIssue;
 
@@ -58,7 +58,7 @@ class TaskReminderService {
     final pending = _pendingAction;
     _pendingAction = null;
     if (pending != null) {
-      unawaited(handler(pending.taskId, pending.actionId));
+      unawaited(handler(pending.taskId, pending.actionId,pending.version));
     }
   }
 
@@ -79,6 +79,11 @@ class TaskReminderService {
       }
     }
     return null;
+  }
+
+  static String? versionFromPayload(String? value) {
+    final parts=value?.split('|');
+    return parts!=null && parts.length==3 && parts.first=='task-deadline' ? parts.last : null;
   }
 
   Future<void> initialise() async {
@@ -124,13 +129,14 @@ class TaskReminderService {
   void _handleNotificationResponse(NotificationResponse response) {
     final String? taskId = taskIdFromPayload(response.payload);
     if (taskId == null) return;
+    final version=versionFromPayload(response.payload);
     final String action = response.actionId ?? actionOpenTask;
     final TaskNotificationActionHandler? handler = _taskActionHandler;
     if (handler == null) {
-      _pendingAction = (taskId: taskId, actionId: action);
+      _pendingAction = (taskId: taskId, actionId: action, version:version);
       return;
     }
-    unawaited(handler(taskId, action));
+    unawaited(handler(taskId, action,version));
   }
 
   AndroidFlutterLocalNotificationsPlugin? get _androidPlugin =>
@@ -400,7 +406,7 @@ class TaskReminderService {
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
           uiLocalNotificationDateInterpretation:
               UILocalNotificationDateInterpretation.absoluteTime,
-          payload: 'task-deadline|${task.id}',
+          payload: 'task-deadline|${task.id}|${task.updatedAt.toIso8601String()}',
         );
       }
       for (final Subtask subtask in futureSubtasks) {

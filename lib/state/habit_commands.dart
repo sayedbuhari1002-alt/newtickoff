@@ -148,6 +148,7 @@ extension _HabitCommands on _Change {
 
   /// Tick habits: toggles done (Build) or slipped (Quit).
   Future<void> toggleTick(Habit habit, DateTime date) {
+    habit=_engine.rulesOn(_current.habitById(habit.id) ?? habit,date);
     return _edit(habit, date, (CompletionRecord r) {
       return habit.type == HabitType.quit
           ? r.copyWith(slipped: !r.slipped)

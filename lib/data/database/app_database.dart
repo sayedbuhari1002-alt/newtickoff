@@ -16,6 +16,7 @@ import 'package:sqflite/sqflite.dart';
 /// * 10 - income/expense transaction types and separate income categories.
 /// * 11 - per-app daily distraction allowances and allowance snapshots on usage sessions.
 /// * 12 - notes, photo/audio attachments and subtasks on reusable task templates.
+/// * 13 - dated habit rules, daily score revisions, successor links and queued reminders.
 ///
 /// To change the schema, bump [version], add a step to [_migrations] that
 /// upgrades from the previous version, and keep [_createV1] untouched.

@@ -596,7 +596,7 @@ class SqliteAppRepository implements AppRepository, CommandStore {
   @override
   Future<List<TaskActivity>> loadTaskActivities() async {
     final List<Map<String, Object?>> rows = await _db.query(
-      'task_activities', orderBy: 'occurred_at ASC, id ASC',
+      'task_activities', orderBy: 'occurred_at ASC, rowid ASC',
     );
     return rows.map(TaskActivity.fromMap).toList();
   }
@@ -609,7 +609,7 @@ class SqliteAppRepository implements AppRepository, CommandStore {
   @override
   Future<List<TaskProgressEvent>> loadTaskProgressEvents() async {
     final List<Map<String, Object?>> rows = await _db.query(
-      'task_progress_events', orderBy: 'occurred_at ASC, id ASC',
+      'task_progress_events', orderBy: 'occurred_at ASC, rowid ASC',
     );
     return rows.map(TaskProgressEvent.fromMap).toList();
   }

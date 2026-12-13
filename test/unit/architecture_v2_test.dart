@@ -67,6 +67,19 @@ void main() {
     expect(dataOf(c).taskById(task.id)!.scheduledDate,today);
   });
 
+  test('An old notification cannot re-complete a reopened task',() async {
+    final c=containerFor(InMemoryAppRepository());
+    final n=await load(c);
+    final task=sampleTask();
+    await n.saveTask(task);
+    final version=dataOf(c).taskById(task.id)!.updatedAt;
+    await n.completeFromNotification(task.id,expectedVersion:version);
+    expect(dataOf(c).taskById(task.id)!.isCompleted,isTrue);
+    await n.setTaskCompleted(task.id,false);
+    await n.completeFromNotification(task.id,expectedVersion:version);
+    expect(dataOf(c).taskById(task.id)!.isCompleted,isFalse);
+  });
+
   test('Closed dates and stale usage tickets reject replacement',() async {
     final c=containerFor(InMemoryAppRepository());
     final n=await load(c);
@@ -91,5 +104,43 @@ void main() {
     expect(result.netScore,0);
     expect(result.deficit,10);
     expect(result.remaining,30);
+  });
+
+  test('100000 sessions across a year retain exact totals after indexing',(){
+    final start=DateTime(2025);
+    final records=<AppUsageRecord>[];
+    for(var i=0;i<100000;i++){
+      final at=DateTime(2025,1,1+i%365,12,i~/365);
+      records.add(AppUsageRecord(id:'$i',categoryId:'c',packageName:'p',
+        startAt:at,endAt:at.add(const Duration(seconds:1))));
+    }
+    final data=AppData(appUsageRecords:records,distractionCategories:[
+      DistractionCategory(id:'c',name:'App',severityPointsPerHour:36,createdAt:start),
+    ]);
+    final book=ScoreBook(data,DateTime(2026));
+    double total=0;
+    for(var i=0;i<365;i++){
+      final day=addDays(start,i);
+      final result=book.read(day);
+      expect(identical(result,book.read(day)),isTrue);
+      total+=result.penaltyPoints;
+    }
+    expect(total,closeTo(1000,0.000001));
+  });
+
+  test('Open-day rate edits produce a new revision without mutating previous evidence',() async {
+    final c=containerFor(InMemoryAppRepository());
+    final n=await load(c);
+    DistractionCategory category(double rate)=>DistractionCategory(id:'c',name:'App',
+      severityPointsPerHour:rate,createdAt:today,autoTrack:true,packageNames:const ['p'],
+      dailyAllowanceMinutesByPackage:const {'p':30});
+    await n.saveDistractionCategory(category(4));
+    await n.replaceAutomaticUsageForDate(today,[AppUsageRecord(id:'s',categoryId:'c',packageName:'p',
+      startAt:today,endAt:today.add(const Duration(hours:2)),dailyAllowanceMinutes:30)]);
+    final original=dataOf(c);
+    expect(ScoreBook(original,tomorrow).read(today).penaltyPoints,6);
+    await n.saveDistractionCategory(category(8));
+    expect(ScoreBook(dataOf(c),tomorrow).read(today).penaltyPoints,12);
+    expect(ScoreBook(original,tomorrow).read(today).penaltyPoints,6);
   });
 }

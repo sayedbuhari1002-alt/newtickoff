@@ -52,10 +52,13 @@ class ScoreBook {
     final old=boundary==null || dateOnly(day).isBefore(boundary);
     final rules=HabitEngine(today:today,versions:data.versions);
     final future=dateOnly(day).isAfter(today);
+    // New-format historical rows carry the day's completion and group
+    // state. Do not build maps of every live task for empty historical days.
+    final emptyHistory=!old && dateOnly(day).isBefore(today) && !history.containsKey(key) && !events.containsKey(key);
     return const ProductivityEngine().calculateDay(
       date:day,today:today,target:data.targetForDate(day),
       habits:future ? const [] : data.habits.map((h)=>rules.rulesOn(h,day)).toList(),
-      completions:data.completions,tasks:future ? const [] : data.tasks,
+      completions:data.completions,tasks:future || emptyHistory ? const [] : data.tasks,
       activities:future ? const [] : old ? data.taskActivities : history[key] ?? const [],
       progressEvents:future ? const [] : old ? data.taskProgressEvents : events[key] ?? const [],
       assignments:const [],distractionCategories:data.distractionCategories,

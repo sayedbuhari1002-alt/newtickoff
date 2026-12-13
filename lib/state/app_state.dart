@@ -367,7 +367,12 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
   Future<void> reorderSubtasks(String taskId, List<Subtask> subtasks) => _submit('reorderSubtasks',(tx)=>tx.reorderSubtasks(taskId,subtasks));
   Future<List<TaskActivity>> taskActivitiesFor(String taskId) => _submit('taskActivitiesFor',(tx)=>tx.taskActivitiesFor(taskId));
   Future<void> scheduleTaskForDate(String taskId, DateTime date) => _submit('scheduleTaskForDate',(tx)=>tx.scheduleTaskForDate(taskId,date));
-  Future<void> completeFromNotification(String id) => _submit('completeFromNotification',(tx)=>tx.completeFromNotification(id));
+  Future<void> completeFromNotification(String id,{required DateTime expectedVersion}) =>
+      _submit('completeFromNotification',(tx) async {
+        if(tx._current.taskById(id)?.updatedAt==expectedVersion){
+          await tx.completeFromNotification(id);
+        }
+      });
   Future<void> saveDefaultProductivityTarget(double target) => _submit('saveDefaultProductivityTarget',(tx)=>tx.saveDefaultProductivityTarget(target));
   Future<void> setProductivityTargetForDate(DateTime date, double target) => _submit('setProductivityTargetForDate',(tx)=>tx.setProductivityTargetForDate(date,target));
   Future<void> clearProductivityTargetOverride(DateTime date) => _submit('clearProductivityTargetOverride',(tx)=>tx.clearProductivityTargetOverride(date));

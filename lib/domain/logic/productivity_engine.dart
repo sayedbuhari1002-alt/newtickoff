@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'habit_engine.dart';
 import '../models/models.dart';
 import 'task_engine.dart';
@@ -200,10 +202,22 @@ class ProductivityEngine {
     // assigned them to different categories. In an overlapping segment only
     // the highest configured severity is charged, preventing duplicate time.
     if (scoredIntervals.isNotEmpty) {
-      final List<DateTime> boundaries = <DateTime>{
-        for (final _ScoredInterval interval in scoredIntervals) interval.start,
-        for (final _ScoredInterval interval in scoredIntervals) interval.end,
-      }.toList()..sort();
+      // Sweep the endpoints once. An index distinguishes otherwise identical
+      // intervals so ending one cannot accidentally remove another.
+      final changes=<DateTime,List<int>>{};
+      for(var i=0;i<scoredIntervals.length;i++){
+        final period=scoredIntervals[i];
+        (changes[period.start] ??= []).add(i+1);
+        (changes[period.end] ??= []).add(-i-1);
+      }
+      final boundaries=changes.keys.toList()..sort();
+      final active=SplayTreeSet<int>((i,j){
+        final a=scoredIntervals[i],b=scoredIntervals[j];
+        final byRate=b.severity.compareTo(a.severity);
+        if(byRate!=0) return byRate;
+        final byId=a.categoryId.compareTo(b.categoryId);
+        return byId!=0 ? byId : i.compareTo(j);
+      });
       final Map<String, double> penaltyByCategory = <String, double>{};
       final Map<String, String> labelByCategory = <String, String>{};
       final Map<String, double> minutesByCategory = <String, double>{};
@@ -211,12 +225,16 @@ class ProductivityEngine {
         final DateTime segmentStart = boundaries[i];
         final DateTime segmentEnd = boundaries[i + 1];
         if (!segmentEnd.isAfter(segmentStart)) continue;
-        final List<_ScoredInterval> active = scoredIntervals.where((_ScoredInterval v) =>
-          !v.start.isAfter(segmentStart) && !v.end.isBefore(segmentEnd)).toList();
-        if (active.isEmpty) continue;
-        active.sort((_ScoredInterval a, _ScoredInterval b) => b.severity.compareTo(a.severity));
-        final _ScoredInterval winner = active.first;
-        final double minutes = segmentEnd.difference(segmentStart).inSeconds / 60;
+        for(final change in changes[segmentStart]!){
+          if(change<0){
+            active.remove(-change-1);
+          }else{
+            active.add(change-1);
+          }
+        }
+        if(active.isEmpty) continue;
+        final winner=scoredIntervals[active.first];
+        final minutes=segmentEnd.difference(segmentStart).inMicroseconds/60000000;
         penaltyByCategory.update(winner.categoryId, (double old) => old + minutes / 60 * winner.severity, ifAbsent: () => minutes / 60 * winner.severity);
         labelByCategory[winner.categoryId] = winner.categoryName;
         minutesByCategory.update(winner.categoryId, (double old) => old + minutes, ifAbsent: () => minutes);
@@ -255,8 +273,9 @@ class ProductivityEngine {
     final DateTime selectedDay = dayOnly(date);
     final List<RecommendedTask> result = <RecommendedTask>[];
 
+    final parentIds=tasks.map((t)=>t.parentTaskId).whereType<String>().toSet();
     for (final Task task in tasks) {
-      final bool hasChildren = tasks.any((Task child) => child.parentTaskId == task.id);
+      final bool hasChildren = parentIds.contains(task.id);
       if (task.isCompleted || task.isPaused || task.isGroup || hasChildren) continue;
 
       // Keep the recommendation list separate from Today's Tasks. Anything
@@ -354,8 +373,8 @@ class ProductivityEngine {
       }
     }
 
-    bool isContainer(Task task) => task.isGroup || task.subtasks.isNotEmpty ||
-        tasks.any((Task child) => child.parentTaskId == task.id);
+    final parents=tasks.map((t)=>t.parentTaskId).whereType<String>().toSet();
+    bool isContainer(Task task) => task.isGroup || task.subtasks.isNotEmpty || parents.contains(task.id);
 
     for (final Task task in tasks) {
       final bool container = isContainer(task);

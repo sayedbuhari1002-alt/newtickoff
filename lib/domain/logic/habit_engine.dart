@@ -193,6 +193,7 @@ class HabitEngine {
     Map<String, CompletionRecord> records,
   ) {
     final DateTime day = dateOnly(date);
+    habit=rulesOn(habit,day);
     if (habit.isArchived || habit.type != HabitType.build) return false;
     if (day.isBefore(startDate(habit, records))) return false;
     if (_isFlexible(habit)) {
@@ -367,13 +368,15 @@ class HabitEngine {
     Map<String, CompletionRecord> records,
     DateTime start,
   ) {
-    final int target = habit.schedule.timesPerPeriod;
+
     int run = 0;
     int best = 0;
     int inProgress = 0;
     for (DateTime ps = _periodStart(habit, start);
         !ps.isAfter(today);
         ps = _nextPeriod(habit, ps)) {
+      final initial=rulesOn(habit,ps.isBefore(start) ? start : ps);
+      final target=initial.schedule.isFlexible ? initial.schedule.timesPerPeriod : habit.schedule.timesPerPeriod;
       final DateTime pe = _periodEnd(habit, ps);
       int completed = 0;
       for (DateTime d = ps; !d.isAfter(pe) && !d.isAfter(today); d = addDays(d, 1)) {
