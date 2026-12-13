@@ -12,11 +12,13 @@ import '../data/repositories/app_repository.dart';
 import '../data/services/task_reminder_service.dart';
 import '../domain/logic/achievements.dart';
 import '../domain/logic/habit_engine.dart';
+import '../domain/logic/productivity_engine.dart';
 import '../domain/models/models.dart';
 import 'app_data.dart';
 import 'app_settings.dart';
 import 'score_book.dart';
 part 'feature_queries.dart';
+part 'corrections.dart';
 part 'habit_commands.dart';
 part 'task_commands.dart';
 part 'productivity_commands.dart';
@@ -37,6 +39,7 @@ class _Change {
   final effects=<String,bool>{};
   final orphans=<String>{};
   final changedDays=<String>{};
+  final changedTargets=<String>{};
   void markInterval(DistractionLog log){
     for(var d=dateOnly(log.startAt);d.isBefore(log.endAt) && !d.isAfter(_today);d=addDays(d,1)){
       changedDays.add(dateKey(d));
@@ -348,12 +351,62 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     }
   }
 
+  Future<void> _reviewed(
+    String name,
+    Future<void> Function(_Change) apply, {
+    DateTime? date,
+    ReviewChanges? review,
+  }) async {
+    if (review == null || _repo is! CommandStore) {
+      return _submit(name, apply);
+    }
+    final preview = await _serial<_Preview?>(() async {
+      if (state.valueOrNull == null) await future;
+      final today = ref.read(todayProvider);
+      if (date != null && !dateOnly(date).isBefore(today)) return null;
+      final before = _current;
+      try {
+        await (_repo as CommandStore).atomic<void>((db) async {
+          final tx = _Change(db, before, today, ref.read(clockProvider)());
+          await apply(tx);
+          await tx.updateSummaries(before, name);
+          final keys = {...tx.changedDays, ...tx.changedTargets}.toList()..sort();
+          final oldBook = ScoreBook(before, today);
+          final newBook = ScoreBook(tx._current, today);
+          final changes = <DayChange>[];
+          if (keys.any((key) => key.compareTo(dateKey(today)) < 0)) {
+            for (final key in keys) {
+              final day = DateTime.parse(key);
+              changes.add((before: oldBook.read(day), after: newBook.read(day)));
+            }
+          }
+          throw _Preview(before, today, List.unmodifiable(changes));
+        });
+      } on _Preview catch (result) {
+        return result;
+      }
+      throw StateError('Correction preview failed to roll back.');
+    });
+    if (preview != null && preview.changes.isNotEmpty &&
+        !await review(preview.changes)) return;
+    await _submit(name, (tx) async {
+      if (preview != null && (!identical(tx._current, preview.snapshot) ||
+          tx._today != preview.day)) {
+        throw StateError('Data changed during review. Please review the edit again.');
+      }
+      if (preview == null && date != null && dateOnly(date).isBefore(tx._today)) {
+        throw StateError('The day changed. Please review this edit again.');
+      }
+      await apply(tx);
+    });
+  }
+
   /// Reuse the action ID only when retrying the same user intent. The
   /// receipt and the corresponding change commit or roll back together.
   Future<void> _once(String name, String? actionId, List<Object> payload,
-      Future<void> Function(_Change) apply) {
+      Future<void> Function(_Change) apply, {DateTime? date, ReviewChanges? review}) {
     final id = actionId ?? newId();
-    return _submit(name, (tx) async {
+    return _reviewed(name, (tx) async {
       final store = tx._repo;
       if (store is CommandStore) {
         final encoded = jsonEncode([name, ...payload]);
@@ -361,24 +414,24 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
         if (!await (store as CommandStore).claimAction(id, digest)) return;
       }
       await apply(tx);
-    });
+    }, date: date, review: review);
   }
 
   Future<void> saveHabit(Habit habit) => _submit('saveHabit',(tx)=>tx.saveHabit(habit));
   Future<void> setArchived(String habitId, bool archived) => _submit('setArchived',(tx)=>tx.setArchived(habitId,archived));
   Future<void> deleteHabit(String habitId) => _submit('deleteHabit',(tx)=>tx.deleteHabit(habitId));
-  Future<void> toggleTick(Habit habit, DateTime date, {String? actionId}) =>
-      _once('toggleTick', actionId, [habit.id, dateKey(date)], (tx) => tx.toggleTick(habit,date));
-  Future<void> addCount(Habit habit, DateTime date, double delta, {String? actionId}) =>
-      _once('addCount', actionId, [habit.id, dateKey(date), delta], (tx) => tx.addCount(habit,date,delta));
-  Future<void> decreaseCount(Habit habit, DateTime date, {String? actionId}) =>
-      _once('decreaseCount', actionId, [habit.id, dateKey(date), habit.step], (tx) => tx.decreaseCount(habit,date));
-  Future<void> resetCount(Habit habit, DateTime date, {String? actionId}) =>
-      _once('resetCount', actionId, [habit.id, dateKey(date)], (tx) => tx.resetCount(habit,date));
-  Future<void> setCount(Habit habit, DateTime date, double value, {String? actionId}) =>
-      _once('setCount', actionId, [habit.id, dateKey(date), value], (tx) => tx.setCount(habit,date,value));
-  Future<void> toggleChecklistItem(Habit habit, DateTime date, String itemId, {String? actionId}) =>
-      _once('toggleChecklistItem', actionId, [habit.id, dateKey(date), itemId], (tx) => tx.toggleChecklistItem(habit,date,itemId));
+  Future<void> toggleTick(Habit habit, DateTime date, {String? actionId, ReviewChanges? review}) =>
+      _once('toggleTick', actionId, [habit.id, dateKey(date)], (tx) => tx.toggleTick(habit,date), date: date, review: review);
+  Future<void> addCount(Habit habit, DateTime date, double delta, {String? actionId, ReviewChanges? review}) =>
+      _once('addCount', actionId, [habit.id, dateKey(date), delta], (tx) => tx.addCount(habit,date,delta), date: date, review: review);
+  Future<void> decreaseCount(Habit habit, DateTime date, {String? actionId, ReviewChanges? review}) =>
+      _once('decreaseCount', actionId, [habit.id, dateKey(date), habit.step], (tx) => tx.decreaseCount(habit,date), date: date, review: review);
+  Future<void> resetCount(Habit habit, DateTime date, {String? actionId, ReviewChanges? review}) =>
+      _once('resetCount', actionId, [habit.id, dateKey(date)], (tx) => tx.resetCount(habit,date), date: date, review: review);
+  Future<void> setCount(Habit habit, DateTime date, double value, {String? actionId, ReviewChanges? review}) =>
+      _once('setCount', actionId, [habit.id, dateKey(date), value], (tx) => tx.setCount(habit,date,value), date: date, review: review);
+  Future<void> toggleChecklistItem(Habit habit, DateTime date, String itemId, {String? actionId, ReviewChanges? review}) =>
+      _once('toggleChecklistItem', actionId, [habit.id, dateKey(date), itemId], (tx) => tx.toggleChecklistItem(habit,date,itemId), date: date, review: review);
   Future<void> saveCategory(HabitCategory category) => _submit('saveCategory',(tx)=>tx.saveCategory(category));
   Future<void> deleteCategory(String categoryId) => _submit('deleteCategory',(tx)=>tx.deleteCategory(categoryId));
   Future<void> saveTask(Task task,{DateTime? expectedVersion}) => _submit('saveTask',(tx)=>tx.saveTask(task,expectedVersion:expectedVersion));
@@ -409,14 +462,18 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
         }
       });
   Future<void> saveDefaultProductivityTarget(double target) => _submit('saveDefaultProductivityTarget',(tx)=>tx.saveDefaultProductivityTarget(target));
-  Future<void> setProductivityTargetForDate(DateTime date, double target) => _submit('setProductivityTargetForDate',(tx)=>tx.setProductivityTargetForDate(date,target));
-  Future<void> clearProductivityTargetOverride(DateTime date) => _submit('clearProductivityTargetOverride',(tx)=>tx.clearProductivityTargetOverride(date));
+  Future<void> setProductivityTargetForDate(DateTime date, double target, {ReviewChanges? review}) =>
+      _reviewed('setProductivityTargetForDate',(tx)=>tx.setProductivityTargetForDate(date,target), date: date, review: review);
+  Future<void> clearProductivityTargetOverride(DateTime date, {ReviewChanges? review}) =>
+      _reviewed('clearProductivityTargetOverride',(tx)=>tx.clearProductivityTargetOverride(date), date: date, review: review);
   Future<void> saveAssignment(Assignment assignment) => _submit('saveAssignment',(tx)=>tx.saveAssignment(assignment));
   Future<void> deleteAssignment(String id) => _submit('deleteAssignment',(tx)=>tx.deleteAssignment(id));
   Future<void> saveDistractionCategory(DistractionCategory category) => _submit('saveDistractionCategory',(tx)=>tx.saveDistractionCategory(category));
   Future<void> deleteDistractionCategory(String id) => _submit('deleteDistractionCategory',(tx)=>tx.deleteDistractionCategory(id));
-  Future<void> saveDistractionLog(DistractionLog log) => _submit('saveDistractionLog',(tx)=>tx.saveDistractionLog(log));
-  Future<void> deleteDistractionLog(String id) => _submit('deleteDistractionLog',(tx)=>tx.deleteDistractionLog(id));
+  Future<void> saveDistractionLog(DistractionLog log, {ReviewChanges? review}) =>
+      _reviewed('saveDistractionLog',(tx)=>tx.saveDistractionLog(log), review: review);
+  Future<void> deleteDistractionLog(String id, {ReviewChanges? review}) =>
+      _reviewed('deleteDistractionLog',(tx)=>tx.deleteDistractionLog(id), review: review);
   int _usageGeneration=0;
   int beginUsageCapture()=>++_usageGeneration;
   Future<void> replaceAutomaticUsageForDate(

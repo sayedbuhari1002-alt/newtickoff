@@ -25,6 +25,10 @@ Save the original habit rules on first edit, then keep the final definition for 
 
 Automatic usage refresh is restricted to the open day. The requested date, generation and rules are checked again before replacement. Missing events and decreasing coverage retain previous evidence. Screen time and chargeable intervals are separate measurements. Equal rates have a stable tie-break. Previously recorded legacy assignments remain outside the score.
 
+## Reviewing past dates
+
+On the SQLite path, edits to past habit inputs, manual distraction logs and target overrides show the affected day, displayed score, deficit, goal and remaining points. A dry run executes the same command in a transaction that is always rolled back before asking for confirmation. Cancellation leaves no receipt, score, alarm or saved input. A concurrent change invalidates the preview and requires a fresh review. Notes retain their existing editor and do not affect points.
+
 ## Retry and upgrade safety
 
 Habit input commands, task progress, completion, postponement and subtask toggles accept a stable action ID. Reuse it when resubmitting the same request. SQLite records the ID and a SHA-256 digest of the ordered input values inside the write transaction. Replaying the same request has no effect. A changed payload raises a conflict. A new tap gets a new ID. Notification completion derives its ID from the task and expected version. Alarm calls are ordered per subject to prevent an older schedule from overtaking cancellation.
@@ -39,4 +43,4 @@ Exercise the route and migration inventories on a signed test installation. Veri
 
 ## Remaining boundaries
 
-The migration is additive. There is no automatic downgrade, interactive correction preview, or retroactive repair of missing Android evidence. A local calendar date keys history. Travel across time zones still needs device validation. The compatibility facade loads the underlying collections at startup. Scoped queries and indexes reduce repeated work, but the cold start still scales with history. The existing Android widget and notification APIs are best effort. A plugin reporting success cannot guarantee the OS will display an alert.
+The migration is additive. There is no automatic downgrade or retroactive repair of missing Android evidence. A local calendar date keys history. Travel across time zones still needs device validation. The compatibility facade loads the underlying collections at startup. Scoped queries and indexes reduce repeated work, but the cold start still scales with history. The existing Android widget and notification APIs are best effort. A plugin reporting success cannot guarantee the OS will display an alert.

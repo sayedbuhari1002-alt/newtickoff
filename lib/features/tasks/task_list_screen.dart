@@ -10,6 +10,7 @@ import '../../domain/logic/task_engine.dart';
 import '../../domain/logic/habit_engine.dart';
 import '../../domain/models/models.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../../shared/widgets/correction_dialog.dart';
 import '../../state/app_data.dart';
 import '../../state/app_state.dart';
 import 'habit_task_card.dart';
@@ -305,7 +306,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
                   key: ValueKey<String>('habit-${habit.id}'), habit: habit, engine: habitEngine, record: record,
                   onOpen: () => context.push(AppRoutes.habitDetail(habit.id, date: _selectedDate)),
                   onToggle: (bool done) async {
-                    try { await ref.read(appDataProvider.notifier).toggleTick(habit, _selectedDate); }
+                    try { await ref.read(appDataProvider.notifier).toggleTick(habit, _selectedDate, review: reviewHistory(context)); }
                     catch (error) { if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error'))); }
                   },
                 );

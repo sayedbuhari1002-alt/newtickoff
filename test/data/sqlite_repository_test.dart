@@ -191,6 +191,43 @@ void main() {
     }
   });
 
+  test('closed-day review releases SQLite, cancels cleanly and rejects a stale preview', () async {
+    final day = DateTime(2026, 10, 27);
+    final yesterday = addDays(day, -1);
+    final habit = Habit(id: 'review', title: 'Read', createdAt: yesterday,
+        tracking: TrackingMethod.count, dailyGoal: 10, productivityPoints: 5);
+    final scope = ProviderContainer(overrides: [
+      repositoryProvider.overrideWithValue(repo),
+      todayProvider.overrideWithValue(day),
+    ]);
+    addTearDown(scope.dispose);
+    await scope.read(appDataProvider.future);
+    final writer = scope.read(appDataProvider.notifier);
+    await writer.saveHabit(habit);
+    var reviews = 0;
+    Future<bool> check(List<DayChange> changes) async {
+      reviews++;
+      expect(changes.single.before.rawNetScore, 0);
+      expect(changes.single.after.rawNetScore, 2.5);
+      expect(await repo.loadCompletions(), isEmpty);
+      expect(await countRows(db, 'command_receipts'), 0);
+      return reviews == 2;
+    }
+    await writer.addCount(habit, yesterday, 5, actionId: 'review', review: check);
+    expect(await repo.loadCompletions(), isEmpty);
+    await writer.addCount(habit, yesterday, 5, actionId: 'review', review: check);
+    expect(reviews, 2);
+    expect((await repo.loadCompletions()).single.count, 5);
+    expect(await countRows(db, 'command_receipts'), 1);
+    await expectLater(writer.setProductivityTargetForDate(yesterday, 30,
+        review: (changes) async {
+          expect(changes.single.after.target, 30);
+          await writer.saveSetting('theme', 'other');
+          return true;
+        }), throwsStateError);
+    expect(await repo.loadProductivityTargetOverrides(), isEmpty);
+  });
+
   test('failure rolls back nested task writes, recurrence and effects together',() async {
     await expectLater(repo.atomic<void>((tx) async {
       await tx.upsertTask(makeStoredTask());

@@ -8,6 +8,7 @@ import '../../domain/models/models.dart';
 import '../../shared/utils/format.dart';
 import '../../shared/utils/guarded.dart';
 import '../../shared/widgets/widgets.dart';
+import '../../shared/widgets/correction_dialog.dart';
 import '../../state/app_data.dart';
 import '../../state/app_state.dart';
 
@@ -23,9 +24,9 @@ Future<void> tapDay(
   final actionId = newId();
   switch (habit.tracking) {
     case TrackingMethod.tick:
-      await guarded(context, () => notifier.toggleTick(habit, date, actionId: actionId));
+      await guarded(context, () => notifier.toggleTick(habit, date, actionId: actionId, review: reviewHistory(context)));
     case TrackingMethod.count:
-      await guarded(context, () => notifier.addCount(habit, date, habit.step, actionId: actionId));
+      await guarded(context, () => notifier.addCount(habit, date, habit.step, actionId: actionId, review: reviewHistory(context)));
     case TrackingMethod.checklist:
       await showChecklistSheet(context, habit: habit, date: date);
   }
@@ -47,7 +48,7 @@ Future<void> longPressDay(
   if (value == null || !context.mounted) return;
   await guarded(
     context,
-    () => ref.read(appDataProvider.notifier).setCount(habit, date, value),
+    () => ref.read(appDataProvider.notifier).setCount(habit, date, value, review: reviewHistory(context)),
   );
 }
 
@@ -61,7 +62,7 @@ Future<void> decreaseCountDay(
 ) async {
   await guarded(
     context,
-    () => ref.read(appDataProvider.notifier).decreaseCount(habit, date),
+    () => ref.read(appDataProvider.notifier).decreaseCount(habit, date, review: reviewHistory(context)),
   );
 }
 
@@ -99,7 +100,7 @@ Future<void> resetCountDay(
   if (!confirmed || !context.mounted) return;
   await guarded(
     context,
-    () => ref.read(appDataProvider.notifier).resetCount(habit, date),
+    () => ref.read(appDataProvider.notifier).resetCount(habit, date, review: reviewHistory(context)),
   );
 }
 
@@ -257,7 +258,7 @@ Future<void> showChecklistSheet(
                     context,
                     () => ref
                         .read(appDataProvider.notifier)
-                        .toggleChecklistItem(current, date, item.id),
+                        .toggleChecklistItem(current, date, item.id, review: reviewHistory(context)),
                   ),
                 ),
             ],

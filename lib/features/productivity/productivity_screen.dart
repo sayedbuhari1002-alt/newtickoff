@@ -8,6 +8,7 @@ import '../../core/utils/ids.dart';
 import '../../data/services/productivity_usage_service.dart';
 import '../../domain/logic/productivity_engine.dart';
 import '../../domain/models/models.dart';
+import '../../shared/widgets/correction_dialog.dart';
 import '../../state/app_data.dart';
 import '../../state/score_book.dart';
 import '../../state/app_state.dart';
@@ -122,7 +123,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
     ));
     if (choice == null || !mounted) { controller.dispose(); return; }
     if (choice == 'clear') {
-      await ref.read(appDataProvider.notifier).clearProductivityTargetOverride(_selectedDate);
+      await _guard(() => ref.read(appDataProvider.notifier).clearProductivityTargetOverride(_selectedDate, review: reviewHistory(context)));
     } else {
       final double? target = double.tryParse(controller.text.trim().replaceAll(',', '.'));
       if (target == null || target <= 0 || target > 1000) {
@@ -131,7 +132,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
         return;
       }
       if (choice == 'date') {
-        await ref.read(appDataProvider.notifier).setProductivityTargetForDate(_selectedDate, target);
+        await _guard(() => ref.read(appDataProvider.notifier).setProductivityTargetForDate(_selectedDate, target, review: reviewHistory(context)));
       } else {
         await ref.read(appDataProvider.notifier).saveDefaultProductivityTarget(target);
       }
@@ -405,7 +406,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
         _message('Enter a duration from 1 to 1440 minutes.');
       } else {
         final DateTime start = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day, time.hour, time.minute);
-        await _guard(() => ref.read(appDataProvider.notifier).saveDistractionLog(DistractionLog(id: newId(), categoryId: categoryId, startAt: start, endAt: start.add(Duration(minutes: minutes)), details: note.text.trim())));
+        await _guard(() => ref.read(appDataProvider.notifier).saveDistractionLog(DistractionLog(id: newId(), categoryId: categoryId, startAt: start, endAt: start.add(Duration(minutes: minutes)), details: note.text.trim()), review: reviewHistory(context)));
       }
     }
     duration.dispose(); note.dispose();
@@ -665,7 +666,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
       const Divider(height: 18),
       Row(children: <Widget>[Expanded(child: Text('Manual logs · ${dayLogs.length}', style: const TextStyle(fontWeight: FontWeight.w700))), Text('${_minutes(dayLogs.fold<double>(0, (double sum, DistractionLog l) => sum + l.durationMinutes))} min', style: TextStyle(color: AppColors.textSecondary, fontSize: 12))]),
       for (final DistractionLog log in dayLogs)
-        _LogRow(title: data.distractionCategories.where((DistractionCategory c) => c.id == log.categoryId).firstOrNull?.name ?? 'Category removed', subtitle: '${_timeLabel(log.startAt)} · ${log.durationMinutes.toStringAsFixed(0)} min', onDelete: () => _guard(() => ref.read(appDataProvider.notifier).deleteDistractionLog(log.id))),
+        _LogRow(title: data.distractionCategories.where((DistractionCategory c) => c.id == log.categoryId).firstOrNull?.name ?? 'Category removed', subtitle: '${_timeLabel(log.startAt)} · ${log.durationMinutes.toStringAsFixed(0)} min', onDelete: () => _guard(() => ref.read(appDataProvider.notifier).deleteDistractionLog(log.id, review: reviewHistory(context)))),
       if (dayUsageTotals.isNotEmpty) ...<Widget>[
         Builder(builder: (BuildContext context) {
           final bool nativeAvailable = dayUsageTotals.every((AppUsageDailyTotal total) => total.nativeStatsAvailable);
