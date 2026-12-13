@@ -24,6 +24,26 @@ class SqliteAppRepository implements AppRepository, CommandStore {
   Future<T> atomic<T>(Future<T> Function(AppRepository) action) =>
       _transaction((tx) => action(SqliteAppRepository(tx)));
 
+  /// Claim in the same transaction as the write. A rollback releases the ID.
+  @override
+  Future<bool> claimAction(String id, String digest) async {
+    if (_db is! Transaction) throw StateError('Action requires a transaction.');
+    final rows = await _db.query('command_receipts',
+        where: 'action_id = ?', whereArgs: [id], limit: 1);
+    if (rows.isNotEmpty) {
+      if (rows.single['payload_sha256'] != digest) {
+        throw StateError('Action ID was reused with different input.');
+      }
+      return false;
+    }
+    await _db.insert('command_receipts', {
+      'action_id': id,
+      'payload_sha256': digest,
+      'committed_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    return true;
+  }
+
   @override
   Future<String?> anchorsFor(String taskId) async {
     final rows=await _db.query('recurrence_links',where:'successor=?',whereArgs:[taskId]);

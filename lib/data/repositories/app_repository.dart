@@ -85,6 +85,7 @@ abstract class AppRepository {
 /// only after this callback returns and the enclosing transaction commits.
 abstract interface class CommandStore {
   Future<T> atomic<T>(Future<T> Function(AppRepository) action);
+  Future<bool> claimAction(String id, String digest);
   Future<bool> reserveSuccessor(String previous, String next, String anchors);
   Future<String?> anchorsFor(String taskId);
   Future<void> enqueueEffect(String scope, String token);

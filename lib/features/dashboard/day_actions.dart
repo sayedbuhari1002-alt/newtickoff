@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/date_utils.dart';
+import '../../core/utils/ids.dart';
 import '../../domain/models/models.dart';
 import '../../shared/utils/format.dart';
 import '../../shared/utils/guarded.dart';
@@ -19,11 +20,12 @@ Future<void> tapDay(
   DateTime date,
 ) async {
   final AppDataNotifier notifier = ref.read(appDataProvider.notifier);
+  final actionId = newId();
   switch (habit.tracking) {
     case TrackingMethod.tick:
-      await guarded(context, () => notifier.toggleTick(habit, date));
+      await guarded(context, () => notifier.toggleTick(habit, date, actionId: actionId));
     case TrackingMethod.count:
-      await guarded(context, () => notifier.addCount(habit, date, habit.step));
+      await guarded(context, () => notifier.addCount(habit, date, habit.step, actionId: actionId));
     case TrackingMethod.checklist:
       await showChecklistSheet(context, habit: habit, date: date);
   }
@@ -220,7 +222,8 @@ Future<void> showChecklistSheet(
       return Consumer(
         builder: (BuildContext context, WidgetRef ref, Widget? _) {
           final AppData? data = ref.watch(habitQueryProvider).valueOrNull;
-          final Habit current = data?.habitById(habit.id) ?? habit;
+          final Habit current = ref.watch(habitEngineProvider)
+              .rulesOn(data?.habitById(habit.id) ?? habit, date);
           final CompletionRecord? record =
               data?.recordsFor(habit.id)[dateKey(date)];
           final Set<String> checked =

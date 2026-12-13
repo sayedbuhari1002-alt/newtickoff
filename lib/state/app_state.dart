@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -220,29 +221,20 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     );
     // Refresh local notifications after every launch. A notification failure
     // never prevents local data from loading.
-    for (final Task task in tasks) {
-      unawaited(TaskReminderService.instance.scheduleTask(task));
-    }
     final DateTime today = ref.read(todayProvider);
-    final HabitEngine reminderEngine = HabitEngine(today: today);
-    for (final Habit habit in habits.where((Habit h) => !h.isArchived)) {
-      final CompletionRecord? todayRecord = index[habit.id]?[dateKey(today)];
-      final bool skipToday = habit.type == HabitType.build &&
-          reminderEngine.isCompleted(habit, todayRecord);
-      unawaited(TaskReminderService.instance.scheduleHabit(
-        habit,
-        skipToday: skipToday,
-      ));
+    final store = repo is CommandStore ? repo as CommandStore : null;
+    final pending = await store?.pendingEffects() ?? <String, String>{};
+    final scopes = {
+      for (final task in tasks) 'task:${task.id}',
+      for (final habit in habits) 'habit:${habit.id}',
+      ...pending.keys,
+    };
+    for (final scope in scopes) {
+      unawaited(_dispatch(data,store,scope,pending[scope] ?? '',false,today));
     }
     // Back-fill achievements reached before this version stored them.
     for (final Habit h in habits.where((Habit h) => !h.isArchived)) {
       data = await _Change(repo,data,today,DateTime.now())._syncAchievements(data, h);
-    }
-    if(repo is CommandStore) {
-      final store=repo as CommandStore;
-      for(final job in (await store.pendingEffects()).entries){
-        unawaited(_dispatch(data,store,job.key,job.value,false,today));
-      }
     }
     return data;
   }
@@ -298,7 +290,22 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     return result;
   });
 
-  Future<void> _dispatch(AppData data,CommandStore? store,String scope,String token,bool request,DateTime today) async {
+  // Preserve commit order per alarm, including launch reconciliation. A
+  // slow scheduler must finish before a later cancellation for the same ID.
+  final _deliveries = <String, Future<void>>{};
+
+  Future<void> _dispatch(AppData data, CommandStore? store, String scope,
+      String token, bool request, DateTime today) {
+    final previous = _deliveries[scope] ?? Future<void>.value();
+    final next = previous.then((_) =>
+        _deliver(data, store, scope, token, request, today));
+    _deliveries[scope] = next;
+    return next.whenComplete(() {
+      if (identical(_deliveries[scope], next)) _deliveries.remove(scope);
+    });
+  }
+
+  Future<void> _deliver(AppData data,CommandStore? store,String scope,String token,bool request,DateTime today) async {
     final id=scope.substring(scope.indexOf(':')+1);
     final service=TaskReminderService.instance;
     try{
@@ -318,7 +325,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
           await service.scheduleHabit(habit,requestPermissions:request,skipToday:done);
         }
       }
-      await store?.acknowledge(scope,token);
+      if (token.isNotEmpty) await store?.acknowledge(scope,token);
     }catch(error){
       debugPrint('Reminder delivery deferred: $error');
     }
@@ -341,34 +348,62 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     }
   }
 
+  /// Reuse the action ID only when retrying the same user intent. The
+  /// receipt and the corresponding change commit or roll back together.
+  Future<void> _once(String name, String? actionId, List<Object> payload,
+      Future<void> Function(_Change) apply) {
+    final id = actionId ?? newId();
+    return _submit(name, (tx) async {
+      final store = tx._repo;
+      if (store is CommandStore) {
+        final encoded = jsonEncode([name, ...payload]);
+        final digest = sha256.convert(utf8.encode(encoded)).toString();
+        if (!await (store as CommandStore).claimAction(id, digest)) return;
+      }
+      await apply(tx);
+    });
+  }
+
   Future<void> saveHabit(Habit habit) => _submit('saveHabit',(tx)=>tx.saveHabit(habit));
   Future<void> setArchived(String habitId, bool archived) => _submit('setArchived',(tx)=>tx.setArchived(habitId,archived));
   Future<void> deleteHabit(String habitId) => _submit('deleteHabit',(tx)=>tx.deleteHabit(habitId));
-  Future<void> toggleTick(Habit habit, DateTime date) => _submit('toggleTick',(tx)=>tx.toggleTick(habit,date));
-  Future<void> addCount(Habit habit, DateTime date, double delta) => _submit('addCount',(tx)=>tx.addCount(habit,date,delta));
-  Future<void> decreaseCount(Habit habit, DateTime date) => _submit('decreaseCount',(tx)=>tx.decreaseCount(habit,date));
-  Future<void> resetCount(Habit habit, DateTime date) => _submit('resetCount',(tx)=>tx.resetCount(habit,date));
-  Future<void> setCount(Habit habit, DateTime date, double value) => _submit('setCount',(tx)=>tx.setCount(habit,date,value));
-  Future<void> toggleChecklistItem(Habit habit, DateTime date, String itemId) => _submit('toggleChecklistItem',(tx)=>tx.toggleChecklistItem(habit,date,itemId));
+  Future<void> toggleTick(Habit habit, DateTime date, {String? actionId}) =>
+      _once('toggleTick', actionId, [habit.id, dateKey(date)], (tx) => tx.toggleTick(habit,date));
+  Future<void> addCount(Habit habit, DateTime date, double delta, {String? actionId}) =>
+      _once('addCount', actionId, [habit.id, dateKey(date), delta], (tx) => tx.addCount(habit,date,delta));
+  Future<void> decreaseCount(Habit habit, DateTime date, {String? actionId}) =>
+      _once('decreaseCount', actionId, [habit.id, dateKey(date), habit.step], (tx) => tx.decreaseCount(habit,date));
+  Future<void> resetCount(Habit habit, DateTime date, {String? actionId}) =>
+      _once('resetCount', actionId, [habit.id, dateKey(date)], (tx) => tx.resetCount(habit,date));
+  Future<void> setCount(Habit habit, DateTime date, double value, {String? actionId}) =>
+      _once('setCount', actionId, [habit.id, dateKey(date), value], (tx) => tx.setCount(habit,date,value));
+  Future<void> toggleChecklistItem(Habit habit, DateTime date, String itemId, {String? actionId}) =>
+      _once('toggleChecklistItem', actionId, [habit.id, dateKey(date), itemId], (tx) => tx.toggleChecklistItem(habit,date,itemId));
   Future<void> saveCategory(HabitCategory category) => _submit('saveCategory',(tx)=>tx.saveCategory(category));
   Future<void> deleteCategory(String categoryId) => _submit('deleteCategory',(tx)=>tx.deleteCategory(categoryId));
   Future<void> saveTask(Task task,{DateTime? expectedVersion}) => _submit('saveTask',(tx)=>tx.saveTask(task,expectedVersion:expectedVersion));
-  Future<void> setTaskCompleted(String taskId, bool completed) => _submit('setTaskCompleted',(tx)=>tx.setTaskCompleted(taskId,completed));
+  Future<void> setTaskCompleted(String taskId, bool completed, {String? actionId}) =>
+      _once('setTaskCompleted', actionId, [taskId, completed], (tx) => tx.setTaskCompleted(taskId,completed));
   Future<void> setTaskPaused(String taskId, bool paused) => _submit('setTaskPaused',(tx)=>tx.setTaskPaused(taskId,paused));
-  Future<void> postponeTask(String taskId, {required int days}) => _submit('postponeTask',(tx)=>tx.postponeTask(taskId,days:days));
+  Future<void> postponeTask(String taskId, {required int days, String? actionId}) =>
+      _once('postponeTask', actionId, [taskId, days], (tx) => tx.postponeTask(taskId,days:days));
   Future<Task?> duplicateTask(String taskId) => _submit('duplicateTask',(tx)=>tx.duplicateTask(taskId));
   Future<void> deleteTask(String taskId, {bool deleteChildren = false}) => _submit('deleteTask',(tx)=>tx.deleteTask(taskId,deleteChildren:deleteChildren));
-  Future<void> updateTaskProgress(String taskId, double newValue, {String note = ''}) => _submit('updateTaskProgress',(tx)=>tx.updateTaskProgress(taskId,newValue,note:note));
+  Future<void> updateTaskProgress(String taskId, double newValue, {String note = '', String? actionId}) =>
+      _once('updateTaskProgress', actionId, [taskId, newValue, note], (tx) => tx.updateTaskProgress(taskId,newValue,note:note));
   Future<Task?> createTaskGroup(String title, List<String> taskIds) => _submit('createTaskGroup',(tx)=>tx.createTaskGroup(title,taskIds));
   Future<void> moveTasksToGroup(List<String> taskIds, String parentId) => _submit('moveTasksToGroup',(tx)=>tx.moveTasksToGroup(taskIds,parentId));
   Future<void> saveTaskTemplate(TaskTemplate template) => _submit('saveTaskTemplate',(tx)=>tx.saveTaskTemplate(template));
   Future<void> deleteTaskTemplate(String templateId) => _submit('deleteTaskTemplate',(tx)=>tx.deleteTaskTemplate(templateId));
-  Future<void> toggleSubtask(String taskId, String subtaskId) => _submit('toggleSubtask',(tx)=>tx.toggleSubtask(taskId,subtaskId));
+  Future<void> toggleSubtask(String taskId, String subtaskId, {String? actionId}) =>
+      _once('toggleSubtask', actionId, [taskId, subtaskId], (tx) => tx.toggleSubtask(taskId,subtaskId));
   Future<void> reorderSubtasks(String taskId, List<Subtask> subtasks) => _submit('reorderSubtasks',(tx)=>tx.reorderSubtasks(taskId,subtasks));
   Future<List<TaskActivity>> taskActivitiesFor(String taskId) => _submit('taskActivitiesFor',(tx)=>tx.taskActivitiesFor(taskId));
   Future<void> scheduleTaskForDate(String taskId, DateTime date) => _submit('scheduleTaskForDate',(tx)=>tx.scheduleTaskForDate(taskId,date));
   Future<void> completeFromNotification(String id,{required DateTime expectedVersion}) =>
-      _submit('completeFromNotification',(tx) async {
+      _once('completeFromNotification',
+          'notification:$id:${expectedVersion.microsecondsSinceEpoch}',
+          [id, expectedVersion.microsecondsSinceEpoch], (tx) async {
         if(tx._current.taskById(id)?.updatedAt==expectedVersion){
           await tx.completeFromNotification(id);
         }

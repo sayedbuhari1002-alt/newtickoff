@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tickoff_replacement/state/app_state.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -113,7 +115,9 @@ void main() {
 
 
   test('populated v12 fixture upgrades with task history and attachments intact',() async {
-    final path=p.join(await getDatabasesPath(),'architecture-v2-fixture.db');
+    final dir = await Directory.systemTemp.createTemp('v12_fixture');
+    addTearDown(() => dir.delete(recursive: true));
+    final path=p.join(dir.path,'architecture-v2-fixture.db');
     await deleteDatabase(path);
     final initial=await AppDatabase.open(path:path);
     final task=makeStoredTask();
@@ -122,7 +126,7 @@ void main() {
       await source.upsertTask(task);
       await source.upsertHabit(makeHabit());
       await source.saveSetting('migration-check','keep');
-      for(final name in ['daily_revisions','habit_versions','recurrence_links','effect_queue']){
+      for(final name in ['daily_revisions','habit_versions','recurrence_links','effect_queue','command_receipts']){
         await initial.execute('DROP TABLE $name');
       }
       await initial.setVersion(12);
@@ -131,6 +135,16 @@ void main() {
     }
     final upgraded=await AppDatabase.open(path:path);
     try {
+      final backup = dir.listSync().singleWhere((f) => f.path.endsWith('.bak'));
+      final original = await openDatabase(backup.path, readOnly: true);
+      try {
+        expect(await original.getVersion(), 12);
+        final saved = SqliteAppRepository(original);
+        expect((await saved.loadTasks()).single.photoPaths, task.photoPaths);
+        expect((await saved.loadSettings())['migration-check'], 'keep');
+      } finally {
+        await original.close();
+      }
       final dest=SqliteAppRepository(upgraded);
       final migrated=(await dest.loadTasks()).single;
       expect(migrated.photoPaths,task.photoPaths);
@@ -146,15 +160,48 @@ void main() {
     }
   });
 
+  test('a retried count survives restart once and rejects a different payload', () async {
+    final dir = await Directory.systemTemp.createTemp('receipt_test');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = p.join(dir.path, 'actions.db');
+    final day = DateTime(2026, 10, 27);
+    final habit = Habit(id: 'pages', title: 'Read', createdAt: day,
+        tracking: TrackingMethod.count, dailyGoal: 10);
+    for (var pass = 0; pass < 2; pass++) {
+      final database = await AppDatabase.open(path: path);
+      final local = SqliteAppRepository(database);
+      final scope = ProviderContainer(overrides: [
+        repositoryProvider.overrideWithValue(local),
+        todayProvider.overrideWithValue(day),
+      ]);
+      try {
+        await scope.read(appDataProvider.future);
+        final writer = scope.read(appDataProvider.notifier);
+        if (pass == 0) await writer.saveHabit(habit);
+        await writer.addCount(habit, day, 3, actionId: 'same-action');
+        await expectLater(writer.addCount(habit, day, 4, actionId: 'same-action'),
+            throwsStateError);
+        expect((await local.loadCompletions()).single.count, 3);
+        expect(await countRows(database, 'command_receipts'), 1);
+        expect(await countRows(database, 'daily_revisions'), 2);
+      } finally {
+        scope.dispose();
+        await database.close();
+      }
+    }
+  });
+
   test('failure rolls back nested task writes, recurrence and effects together',() async {
     await expectLater(repo.atomic<void>((tx) async {
       await tx.upsertTask(makeStoredTask());
       final store=tx as CommandStore;
+      await store.claimAction('attempt','digest');
       await store.reserveSuccessor('parent','child','{}');
       await store.enqueueEffect('task:parent','1');
       await store.recordDay('2026-10-27','test','first');
       throw StateError('injected');
     }),throwsStateError);
+    expect(await countRows(db,'command_receipts'),0);
     expect(await repo.loadTasks(),isEmpty);
     expect(await repo.pendingEffects(),isEmpty);
     expect(await repo.recordedDays('2026-10-01','2026-11-01'),isEmpty);

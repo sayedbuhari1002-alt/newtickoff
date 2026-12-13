@@ -42,7 +42,8 @@ class _TickOffAppState extends ConsumerState<TickOffApp>
               if (task == null) return;
               final router = ref.read(appRouterProvider);
 
-              if(version!=null && version!=task.updatedAt.toIso8601String()){
+              if(version!=task.updatedAt.toIso8601String() &&
+                  (version!=null || actionId == TaskReminderService.actionMarkTaskCompleted)){
                 router.push(AppRoutes.taskDetail(taskId));
                 return;
               }

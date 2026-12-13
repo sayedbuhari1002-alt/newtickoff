@@ -1,6 +1,8 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'upgrade_backup.dart';
+
 /// Opens the app's SQLite database and owns the versioned schema.
 ///
 /// Schema version history:
@@ -17,19 +19,21 @@ import 'package:sqflite/sqflite.dart';
 /// * 11 - per-app daily distraction allowances and allowance snapshots on usage sessions.
 /// * 12 - notes, photo/audio attachments and subtasks on reusable task templates.
 /// * 13 - dated habit rules, daily score revisions, successor links and queued reminders.
+/// * 14 - retry receipts for non-idempotent commands.
 ///
 /// To change the schema, bump [version], add a step to [_migrations] that
 /// upgrades from the previous version, and keep [_createV1] untouched.
 class AppDatabase {
   AppDatabase._();
 
-  static const int version = 13;
+  static const int version = 14;
   static const String fileName = 'tickoff.db';
 
   /// Opens (creating if needed) the database. Pass [path] to use another file
   /// or `inMemoryDatabasePath` (tests).
   static Future<Database> open({String? path}) async {
     final String dbPath = path ?? p.join(await getDatabasesPath(), fileName);
+    await UpgradeBackup.prepare(dbPath, version);
     return openDatabase(
       dbPath,
       version: version,
@@ -51,6 +55,7 @@ class AppDatabase {
         if (newVersion >= 11) await _migrateV11(db);
         if (newVersion >= 12) await _migrateV12(db);
         if (newVersion >= 13) await _migrateV13(db);
+        if (newVersion >= 14) await _migrateV14(db);
       },
       onUpgrade: (Database db, int oldVersion, int newVersion) async {
         for (int v = oldVersion; v < newVersion; v++) {
@@ -75,8 +80,15 @@ class AppDatabase {
         9: _migrateV10,
         10: _migrateV11,
         11: _migrateV12,
-    12: _migrateV13,
-  };
+        12: _migrateV13,
+        13: _migrateV14,
+      };
+
+  static Future<void> _migrateV14(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS command_receipts (
+      action_id TEXT PRIMARY KEY NOT NULL, payload_sha256 TEXT NOT NULL,
+      committed_at TEXT NOT NULL)''');
+  }
 
   // No foreign keys into live rows. Deleting a task must never free its slot.
   static Future<void> _migrateV13(Database db) async {
