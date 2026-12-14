@@ -12,6 +12,13 @@ Future<void> openSettingsItem(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> openNotes(WidgetTester tester) async {
+  await tester.tap(find.text('More').last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Notes and expenses'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   group('Archive', () {
     testWidgets('lists archived habits and restores them',
@@ -113,8 +120,7 @@ void main() {
 
       await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.sticky_note_2_rounded));
-      await tester.pumpAndSettle();
+      await openNotes(tester);
       expect(find.text('Idea'), findsOneWidget);
       expect(repo.notes.length, 1);
     });
@@ -122,8 +128,7 @@ void main() {
     testWidgets('daily note editor offers photo, audio and video attachments',
         (WidgetTester tester) async {
       await pumpApp(tester);
-      await tester.tap(find.byIcon(Icons.sticky_note_2_rounded));
-      await tester.pumpAndSettle();
+      await openNotes(tester);
       await tester.tap(find.text('Add Note'));
       await tester.pumpAndSettle();
 
@@ -157,8 +162,7 @@ void main() {
           updatedAt: kToday,
         );
       await pumpApp(tester, repo: repo);
-      await tester.tap(find.byIcon(Icons.sticky_note_2_rounded));
-      await tester.pumpAndSettle();
+      await openNotes(tester);
       await tester.tap(find.text('Keep me?'));
       await tester.pumpAndSettle();
 
