@@ -10,6 +10,9 @@ class ThemeSettingsScreen extends ConsumerWidget {
 
   static const List<_ThemeOption> _options = <_ThemeOption>[
     _ThemeOption(AppColors.obsidian, 'Obsidian Graphite + Violet', 'The original deep graphite theme with quiet violet highlights.', Color(0xFF17171C), Color(0xFF22212A), Color(0xFFA78BFA)),
+    _ThemeOption(AppColors.kingdom,'Kingdom','Conquests, territories and quests',Color(0xFFFCF4E3),Color(0xFFF6EAD3),Color(0xFF8C3529)),
+    _ThemeOption(AppColors.arena,'Arena','Seasons, rounds and training',Color(0xFFF7F9FE),Color(0xFFEDF1FA),Color(0xFF164ACF)),
+    _ThemeOption(AppColors.command,'Command','Campaigns, objectives and missions',Color(0xFF101B19),Color(0xFF1E302D),Color(0xFFBADA89)),
     _ThemeOption(AppColors.ocean, 'Midnight Ocean + Cyan', 'A cool blue-black palette with clear cyan accents.', Color(0xFF101923), Color(0xFF182633), Color(0xFF64D8E5)),
     _ThemeOption(AppColors.porcelain, 'Porcelain Sand + Sage', 'A calm light palette with warm neutral surfaces and sage green accents.', Color(0xFFF2F0E8), Color(0xFFFFFFFF), Color(0xFF64856B)),
   ];
@@ -17,6 +20,11 @@ class ThemeSettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final String selected = ref.watch(appDataProvider).valueOrNull?.settings[AppSettingKeys.theme] ?? AppColors.obsidian;
+    final prefs=ref.watch(appDataProvider).valueOrNull?.settings??const <String,String>{};
+    Future<void> save(String key,String value) async {
+      try{await ref.read(appDataProvider.notifier).saveSetting(key,value);}
+      catch(e){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not save appearance: $e')));}
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('Theme')),
       body: ListView(
@@ -26,6 +34,17 @@ class ThemeSettingsScreen extends ConsumerWidget {
           const SizedBox(height: 6),
           Text('Choose the colour palette used throughout Tazkiyane. Your habits, tasks, notes and saved data are not changed.', style: TextStyle(color: AppColors.textSecondary, height: 1.4)),
           const SizedBox(height: 16),
+          Wrap(spacing:8,children:[
+            for(final m in const ['Signature','Light','Dark','System'])ChoiceChip(
+              label:Text(m),selected:(prefs[AppSettingKeys.appearance]??'signature')==m.toLowerCase(),
+              onSelected:(_)=>save(AppSettingKeys.appearance,m.toLowerCase())),
+          ]),
+          const Text('Signature uses the original brightness of each theme. System follows your device.'),
+          SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Themed wording'),
+            subtitle:const Text('Show story labels alongside your own titles. Navigation and actions stay familiar.'),
+            value:prefs[AppSettingKeys.themedWords]!='off',
+            onChanged:(on)=>save(AppSettingKeys.themedWords,on?'on':'off')),
+          const Divider(),
           for (final _ThemeOption option in _options) ...<Widget>[
             _ThemeChoice(option: option, selected: selected == option.id, onTap: () async {
               try {

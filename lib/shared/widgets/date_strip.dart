@@ -19,12 +19,12 @@ class DateStrip extends StatelessWidget {
   final ValueChanged<DateTime> onSelected;
   final int dayCount;
 
-  static const double _height = 84;
+  static const double _height = 66;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: _height,
+      height: _height+MediaQuery.textScalerOf(context).scale(13)-13,
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           final double itemWidth = constraints.maxWidth / 7;
@@ -68,39 +68,34 @@ class _DayItem extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Column(
+        child: Container(
+          margin:const EdgeInsets.symmetric(horizontal:3,vertical:2),
+          decoration:BoxDecoration(color:selected?AppColors.primaryAccent:null,borderRadius:BorderRadius.circular(AppColors.family==AppColors.command?6:22)),
+          child:Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
             Text(
               weekdayShort(day),
               style: TextStyle(
                 fontSize: 13,
-                color: AppColors.textSecondary,
+                color: selected?AppColors.onAccent:AppColors.textSecondary,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 2),
             Container(
-              width: 38,
-              height: 38,
+              height: 28,
               alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: selected ? AppColors.primaryAccent : AppColors.border,
-                  width: selected ? 2.5 : 1.5,
-                ),
-              ),
               child: Text(
                 '${day.day}',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? AppColors.primaryAccent : AppColors.textSecondary,
+                  color: selected ? AppColors.onAccent : AppColors.textPrimary,
                 ),
               ),
             ),
           ],
-        ),
+        )),
       ),
     );
   }

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'package:go_router/go_router.dart';
+import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_dimens.dart';
 
-/// Five primary destinations: Home, Habits, Productivity, Tasks and Notes.
+/// Keep the five router branches stable. More opens Productivity and Notes.
 class TickoffBottomBar extends StatelessWidget {
   const TickoffBottomBar({
     super.key,
@@ -15,6 +17,31 @@ class TickoffBottomBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onSelect;
 
+  Future<void> _menu(BuildContext context,bool create)async{
+    final choices=create?[
+      ('Add Habit',Icons.spa_outlined,AppRoutes.habitNew),
+      ('Add Task',Icons.task_alt_rounded,AppRoutes.taskNew),
+      ('Add Note',Icons.edit_note,AppRoutes.noteNewPath),
+      ('Add Expense',Icons.receipt_long_outlined,AppRoutes.expenseNew()),
+    ]:[
+      ('Productivity',Icons.insights_rounded,AppRoutes.productivity),
+      ('Notes and expenses',Icons.sticky_note_2_outlined,AppRoutes.notes),
+      ('Goals',Icons.flag_outlined,'/goals'),
+      ('Focus and insights',Icons.timer_outlined,'/execution'),
+      ('Analytics',Icons.analytics_outlined,AppRoutes.analytics),
+      ('Themes',Icons.palette_outlined,AppRoutes.theme),
+      ('Settings',Icons.settings_outlined,AppRoutes.settings),
+    ];
+    final path=await showModalBottomSheet<String>(context:context,showDragHandle:true,builder:(c)=>SafeArea(
+      child:ListView(shrinkWrap:true,children:[
+        for(final entry in choices)ListTile(leading:Icon(entry.$2),title:Text(entry.$1),onTap:()=>Navigator.pop(c,entry.$3)),
+      ])));
+    if(path==null||!context.mounted)return;
+    if(path==AppRoutes.productivity){onSelect(2);}
+    else if(path==AppRoutes.notes){onSelect(4);}
+    else {context.push(path);}
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -25,11 +52,13 @@ class TickoffBottomBar extends StatelessWidget {
           height: AppDimens.bottomBarHeight + 8,
           child: Row(
             children: <Widget>[
-              Expanded(child: _NavItem(icon: Icons.dashboard_rounded, label: 'Home', selected: currentIndex == 0, onTap: () => onSelect(0))),
-              Expanded(child: _NavItem(icon: Icons.check_circle_outline_rounded, label: 'Habits', selected: currentIndex == 1, onTap: () => onSelect(1))),
-              Expanded(child: _NavItem(icon: Icons.insights_rounded, label: 'Productivity', selected: currentIndex == 2, onTap: () => onSelect(2))),
+              Expanded(child: _NavItem(icon: Icons.home_outlined, label: 'Today', selected: currentIndex == 0, onTap: () => onSelect(0))),
               Expanded(child: _NavItem(icon: Icons.checklist_rounded, label: 'Tasks', selected: currentIndex == 3, onTap: () => onSelect(3))),
-              Expanded(child: _NavItem(icon: Icons.sticky_note_2_rounded, label: 'Notes', selected: currentIndex == 4, onTap: () => onSelect(4))),
+              Expanded(child:Center(child:IconButton.filled(tooltip:'Create',
+                onPressed:()=>_menu(context,true),icon:Icon(currentIndex==0?Icons.add_rounded:Icons.add,size:26),
+                style:IconButton.styleFrom(minimumSize:const Size(48,48))))),
+              Expanded(child: _NavItem(icon: Icons.spa_outlined, label: 'Habits', selected: currentIndex == 1, onTap: () => onSelect(1))),
+              Expanded(child: _NavItem(icon: Icons.more_horiz_rounded, label: 'More', selected: currentIndex == 2||currentIndex==4, onTap: () => _menu(context,false))),
             ],
           ),
         ),

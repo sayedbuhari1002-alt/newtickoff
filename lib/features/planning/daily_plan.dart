@@ -69,14 +69,17 @@ class PlanScreen extends ConsumerWidget {
     final today=ref.watch(todayProvider);
     final data=ref.watch(appDataProvider).valueOrNull;
     final query=ref.watch(planDayProvider(dateKey(day)));
-    return Scaffold(appBar:AppBar(title:Text(isSameDay(day,today)?'Plan today':dateKey(day)),actions:[
+    final style=Journey.from(data?.settings??const {});
+    return Scaffold(appBar:AppBar(title:Text(isSameDay(day,today)?style.plan:dateKey(day),style:style.heading(20)),actions:[
       IconButton(tooltip:'Goals',onPressed:()=>context.push('/goals'),icon:const Icon(Icons.flag_outlined)),
-      IconButton(tooltip:'Weekly review',onPressed:()=>context.push('/review/${dateKey(mondayOf(day))}'),icon:const Icon(Icons.date_range)),
+      IconButton(tooltip:style.review,onPressed:()=>context.push('/review/${dateKey(mondayOf(day))}'),icon:const Icon(Icons.date_range)),
     ]),body:data==null?const Center(child:CircularProgressIndicator()):query.when(
       error:(e,_)=>Center(child:Text('$e')),loading:()=>const Center(child:CircularProgressIndicator()),
       data:(p)=>isSameDay(day,today)?_Draft(day,data,p,invite,key:ValueKey('${dateKey(day)}-${p.rev}')):
         ListView(padding:const EdgeInsets.all(16),children:[
           _title(p.summary),
+          Agenda(day,p,data,history:true),
+          if(p.original.isNotEmpty)_title('Original plan'),
           for(final item in p.original)ListTile(title:Text(_label(data,item.key)),
             subtitle:Text('${item.minutes} min · ${item.met?"Completed":item.outcome=="open"?"Unfinished":item.outcome}')),
         ])));
@@ -95,6 +98,14 @@ class _DraftState extends ConsumerState<_Draft>{
   late AppData snapshot;
   late List<Work> pool;
   late List<Work> chosen;
+  final times=<String,int>{};
+  Map<String,int> get starts=>{for(final w in chosen)if(times[w.key]!=null)w.key:times[w.key]!};
+  Future<void> chooseStart(Work w)async{
+    final v=times[w.key];
+    final picked=await showTimePicker(context:context,helpText:'Start · ${w.title}',
+      initialTime:v==null?TimeOfDay.now():TimeOfDay(hour:v~/60,minute:v%60));
+    if(mounted&&picked!=null)setState(()=>times[w.key]=picked.hour*60+picked.minute);
+  }
   final capacity=TextEditingController(),reserve=TextEditingController();
   bool busy=false;
   int get cap=>int.tryParse(capacity.text)??0;
@@ -107,6 +118,7 @@ class _DraftState extends ConsumerState<_Draft>{
   void refresh(){
     snapshot=widget.data;
     final p=widget.plan;
+    times..clear()..addEntries([for(final c in p.active)if(c.startMinute!=null)MapEntry(c.key,c.startMinute!) ]);
     capacity.text=p.capacity.toString();
     reserve.text=p.reserve.toString();
     pool=workPool(snapshot,widget.day);
@@ -134,6 +146,8 @@ class _DraftState extends ConsumerState<_Draft>{
       candidates.add(Work(w.key,w.title,suggested??minutes,w.band,w.priority,w.finish,deadline:w.deadline,linked:w.linked,stamp:w.stamp));
     }
     final proposal=draftPlan(candidates,remaining,buffer);
+    final now=TimeOfDay.now();
+    final expired={for(final w in proposal)if((times[w.key]??1440)<now.hour*60+now.minute)w.key};
     final outside=candidates.where((w)=>!proposal.any((x)=>x.key==w.key));
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:const Text('Review remaining day'),
@@ -141,6 +155,7 @@ class _DraftState extends ConsumerState<_Draft>{
         '$remaining min available · $buffer reserved',
         'Keeps current estimates and uses learned estimates for new work where available.',
         for(final w in proposal)'${w.title} · ${w.minutes} min',
+        if(expired.isNotEmpty)'Past start times will move to Anytime.',
         'Outside this draft',
         for(final w in outside)w.title,
         'Source dates and your original plan stay unchanged.',
@@ -148,14 +163,14 @@ class _DraftState extends ConsumerState<_Draft>{
       actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),
         FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Use draft'))]));
     if(ok==true&&mounted)setState((){
-      capacity.text='$remaining';reserve.text='$buffer';chosen=proposal;
+      capacity.text='$remaining';reserve.text='$buffer';chosen=proposal;times.removeWhere((k,_)=>expired.contains(k));
     });
   }
 
   Future<void> save()async{
     setState(()=>busy=true);
     try{
-      await ref.read(appDataProvider.notifier).savePlan(widget.day,snapshot,widget.plan.rev,cap,hold,List.of(chosen),newId());
+      await ref.read(appDataProvider.notifier).savePlan(widget.day,snapshot,widget.plan.rev,cap,hold,List.of(chosen),newId(),starts:starts);
       if(mounted){
         _notice(context,'Plan saved');
         if(context.canPop())context.pop();
@@ -185,13 +200,15 @@ class _DraftState extends ConsumerState<_Draft>{
     final rest=pool.where((w)=>!chosen.any((x)=>x.key==w.key)).toList();
     final conflicts=snapshot.tasks.where((t)=>!t.isPaused&&!t.isCompleted&&t.scheduledDate!=null&&t.dueAt!=null&&
         dateOnly(t.scheduledDate!).isAfter(widget.day)&&!dateOnly(t.dueAt!).isAfter(widget.day));
-    final canSave=chosen.every((w)=>validMinutes(w.minutes)) && valid && remaining>=0 && !busy && !stale && (chosen.isNotEmpty||plan.rev>0);
+    final problem=blockProblem(chosen,starts);
+    final canSave=problem==null&&chosen.every((w)=>validMinutes(w.minutes)) && valid && remaining>=0 && !busy && !stale && (chosen.isNotEmpty||plan.rev>0);
     return ListView(padding:const EdgeInsets.fromLTRB(16,4,16,50),children:[
+      if(plan.rev>0)Agenda(widget.day,plan,snapshot,history:true),
       if(plan.rev>0||pool.any((w)=>!w.invitedOnly && w.minutes!=null))const NextCard(),
       if(plan.rev>0)...[
         _panel([_title('Original plan'),Text(plan.summary),
           for(final c in plan.original)ListTile(contentPadding:EdgeInsets.zero,dense:true,title:Text(_label(snapshot,c.key)),
-            subtitle:Text('${c.minutes} min · ${c.met?"Completed":c.outcome=="open"?"Pending":c.outcome}'),
+            subtitle:Text('${c.startMinute==null?"":clockLabel(c.startMinute!)+" · "}${c.minutes} min · ${c.met?"Completed":c.outcome=="open"?"Pending":c.outcome}'),
             onTap:c.outcome.startsWith('removed')?null:()=>context.push(_path(c.key,widget.day))),
           const Text('Revisions change remaining work only. Your first plan stays in the review.'),
         ]),
@@ -224,11 +241,22 @@ class _DraftState extends ConsumerState<_Draft>{
       if(rest.any((w)=>w.band<2))Text('Due or overdue outside this draft · ${rest.where((w)=>w.band<2).length}',style:TextStyle(color:AppColors.gold)),
       _title('Draft · ${chosen.length}'),
       if(chosen.isEmpty)const Text('Add an item below or change the budget and regenerate.'),
-      for(final (i,w) in chosen.indexed)ListTile(contentPadding:EdgeInsets.zero,title:Text(w.title),subtitle:Text(w.reason),
+      if(chosen.isNotEmpty)const Text('Tap a title to edit minutes. Start times are optional and use local time.'),
+      for(final (i,w) in chosen.indexed)...[
+      ListTile(contentPadding:EdgeInsets.zero,title:Text(w.title),subtitle:Text(w.reason),
         onTap:()=>estimate(w),trailing:Row(mainAxisSize:MainAxisSize.min,children:[
           IconButton(tooltip:'Move up',onPressed:i==0?null:()=>setState(()=>chosen.insert(i-1,chosen.removeAt(i))),icon:const Icon(Icons.arrow_upward)),
           IconButton(tooltip:'Remove from draft',onPressed:()=>setState(()=>chosen.removeAt(i)),icon:const Icon(Icons.remove_circle_outline)),
         ])),
+      Wrap(crossAxisAlignment:WrapCrossAlignment.center,children:[
+        ActionChip(avatar:const Icon(Icons.schedule,size:17),
+          label:Text(times[w.key]==null?'Set start time':'${clockLabel(times[w.key]!)} – ${clockLabel(times[w.key]!+(w.minutes??0))}'),
+          onPressed:()=>chooseStart(w)),
+        if(times[w.key]!=null)TextButton(onPressed:()=>setState(()=>times.remove(w.key)),child:const Text('Anytime')),
+      ]),
+      const Divider(),
+      ],
+      if(problem!=null)Text(problem,style:TextStyle(color:AppColors.danger)),
       FilledButton(onPressed:canSave?save:null,child:Text(plan.rev==0?'Accept plan':'Save revised plan')),
       if(rest.isNotEmpty)...[
         _title('Outside this draft'),

@@ -12,7 +12,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen>{
   @override Widget build(BuildContext context){
     final today=ref.watch(todayProvider);
     final report=ref.watch(weekProvider(monday));
-    return Scaffold(appBar:AppBar(title:const Text('Weekly review')),body:SafeArea(child:Column(children:[
+    return Scaffold(appBar:AppBar(title:Text(Journey.from(ref.watch(planningQueryProvider).valueOrNull?.settings??const {}).review)),body:SafeArea(child:Column(children:[
       Row(children:[
         IconButton(tooltip:'Previous week',onPressed:()=>setState(()=>monday=addDays(monday,-7)),icon:const Icon(Icons.chevron_left)),
         Expanded(child:Text('${dateKey(monday)} – ${dateKey(addDays(monday,6))}',textAlign:TextAlign.center)),

@@ -73,7 +73,7 @@ GoRouter buildRouter({String initialLocation = AppRoutes.dashboard}) {
       ),
       GoRoute(path:'/execution',builder:(_,s)=>const ExecutionScreen()),
       GoRoute(path:'/week-settings',builder:(_,s)=>const WeekSettings()),
-      GoRoute(path:'/focus',builder:(_,s)=>FocusScreen(s.uri.queryParameters['key']??'')),
+      GoRoute(path:'/focus',builder:(_,s)=>FocusScreen(s.uri.queryParameters['key']??'',minutes:int.tryParse(s.uri.queryParameters['minutes']??''))),
       GoRoute(path:'/backup',builder:(_,s)=>const BackupScreen()),
       GoRoute(path:'/goals',builder:(_,state)=>const GoalsScreen()),
       GoRoute(path:'/goals/:id',builder:(_,state)=>GoalsScreen(id:state.pathParameters['id'])),

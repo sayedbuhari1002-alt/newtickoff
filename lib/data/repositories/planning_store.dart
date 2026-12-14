@@ -65,7 +65,7 @@ class PlanningStore {
     }
   }
 
-  Future<void> accept(String day,int rev,int capacity,int reserve,List<Work> items) async {
+  Future<void> accept(String day,int rev,int capacity,int reserve,List<Work> items,{Map<String,int> starts=const {}}) async {
     final current=await readDay(day);
     if(current.rev!=rev) throw StateError('Plan changed. Refresh before saving.');
     final now=DateTime.now();
@@ -74,7 +74,7 @@ class PlanningStore {
     for(final (i,w) in items.indexed){
       final keys=w.key.split('/');
       await db.insert('plan_items',{'day':day,'rev':rev+1,'kind':keys.first,'source_id':w.id,
-        'position':i,'minutes':w.minutes,'source_revision':w.stamp,'finish_json':jsonEncode(w.finish)});
+        'position':i,'minutes':w.minutes,'source_revision':w.stamp,'finish_json':jsonEncode({...w.finish,if(starts.containsKey(w.key))'startMinute':starts[w.key]})});
     }
   }
 

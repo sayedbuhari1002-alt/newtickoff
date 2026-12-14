@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../planning/journey.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/router/routes.dart';
@@ -467,7 +468,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
     final AsyncValue<AppData> asyncData = ref.watch(productivityQueryProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Productivity'),
+        title: Text(Journey.from(asyncData.valueOrNull?.settings??const {}).score),
         actions: <Widget>[
           IconButton(tooltip: 'Choose date', onPressed: _chooseDate, icon: const Icon(Icons.calendar_month_outlined)),
           IconButton(tooltip: 'Settings', onPressed: () => _editTarget(asyncData.valueOrNull ?? const AppData()), icon: const Icon(Icons.tune_rounded)),
@@ -505,7 +506,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
       children: <Widget>[
         _dateSelector(),
         const SizedBox(height: 12),
-        if(score.target==0)const Text('Rest day · no productivity target'),
+        if(score.target==0)Text('${Journey.from(data.settings).rest} · no productivity target'),
         if(_isToday)for(final alert in usageAlerts(data,selectedDateKey))ListTile(leading:const Icon(Icons.timer_outlined),title:Text(alert)),
         _scoreCard(score, data),
         const SizedBox(height: 14),

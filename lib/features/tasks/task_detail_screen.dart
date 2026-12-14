@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/router/routes.dart';
+import '../planning/journey.dart';
 import '../../core/theme/app_colors.dart';
 import '../../domain/logic/task_engine.dart';
 import '../../domain/models/models.dart';
@@ -47,6 +48,7 @@ class TaskDetailScreen extends ConsumerWidget {
       loading: () => Scaffold(appBar: AppBar(leading: backButton), body: const Center(child: CircularProgressIndicator())),
       error: (Object error, StackTrace _) => Scaffold(appBar: AppBar(leading: backButton), body: Center(child: Text('$error'))),
       data: (AppData data) {
+        final story=Journey.from(data.settings);
         final Task? task = data.taskById(taskId);
         if (task == null) return Scaffold(appBar: AppBar(leading: backButton), body: const Center(child: Text('This task is no longer available.')));
         final List<TaskActivity> history = data.activitiesForTask(task.id).reversed.toList();
@@ -58,7 +60,7 @@ class TaskDetailScreen extends ConsumerWidget {
         return Scaffold(
           appBar: AppBar(
             leading: backButton,
-            title: const Text('Task Details'),
+            title: Text('${story.task} Details'),
             actions: <Widget>[
               if(!isGroup&&!task.isCompleted&&!task.isPaused)IconButton(tooltip:'Focus',icon:const Icon(Icons.timer_outlined),
                 onPressed:()=>context.push(Uri(path:'/focus',queryParameters:{'key':'task/${task.id}'}).toString())),
@@ -201,7 +203,7 @@ class TaskDetailScreen extends ConsumerWidget {
             ],
             if (task.subtasks.isNotEmpty) ...<Widget>[
               const SizedBox(height: 26),
-              Row(children: <Widget>[const Expanded(child: Text('Subtasks', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))), Text('${task.completedSubtasks}/${task.subtasks.length}', style: TextStyle(color: AppColors.textSecondary))]),
+              Row(children: <Widget>[Expanded(child: Text(story.subtasks, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))), Text('${task.completedSubtasks}/${task.subtasks.length}', style: TextStyle(color: AppColors.textSecondary))]),
               const SizedBox(height: 10),
               ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: task.subtaskProgress, minHeight: 5, color: accent, backgroundColor: AppColors.border)),
               const SizedBox(height: 6),

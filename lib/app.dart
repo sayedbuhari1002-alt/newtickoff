@@ -75,6 +75,11 @@ class _TickOffAppState extends ConsumerState<TickOffApp>
   }
 
   @override
+  void didChangePlatformBrightness(){
+    if(mounted)setState((){});
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_refreshReminders());
@@ -92,7 +97,9 @@ class _TickOffAppState extends ConsumerState<TickOffApp>
   @override
   Widget build(BuildContext context) {
     final themeId=ref.watch(appDataProvider.select((v)=>v.valueOrNull?.settings[AppSettingKeys.theme])) ?? AppColors.obsidian;
-    final ThemeData selectedTheme = AppTheme.forId(themeId);
+    final mode=ref.watch(appDataProvider.select((v)=>v.valueOrNull?.settings[AppSettingKeys.appearance]))??'signature';
+    final resolved=AppColors.resolve(themeId,mode,WidgetsBinding.instance.platformDispatcher.platformBrightness);
+    final ThemeData selectedTheme = AppTheme.forId(resolved);
     ref.listen<AsyncValue<AppData>>(productivityQueryProvider, (previous, next) {
       final AppData? latest = next.valueOrNull;
       if (latest != null) unawaited(HomeScreenWidgetService.update(latest));
@@ -107,9 +114,8 @@ class _TickOffAppState extends ConsumerState<TickOffApp>
     return MaterialApp.router(
       title: 'Tazkiyane',
       debugShowCheckedModeBanner: false,
-      // The user's selected palette is authoritative regardless of the
-      // Android system-wide light/dark preference. Building a second theme
-      // here would also change the global AppColors palette used by widgets.
+      // Resolve one palette per frame, including on platform brightness changes.
+      themeAnimationDuration: Duration.zero,
       theme: selectedTheme,
       routerConfig: ref.watch(appRouterProvider),
     );

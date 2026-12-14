@@ -14,7 +14,12 @@ import '../../domain/models/planning.dart';
 import '../../state/app_data.dart';
 import '../../state/app_state.dart';
 
+import '../../state/app_settings.dart';
+import 'journey.dart';
+import '../dashboard/day_actions.dart';
+import '../../domain/models/models.dart' show TaskType;
 part 'daily_plan.dart';
+part 'agenda.dart';
 part 'review.dart';
 
 Widget _panel(List<Widget> children)=>Card(
@@ -126,8 +131,10 @@ class GoalsScreen extends ConsumerWidget {
   @override Widget build(BuildContext context,WidgetRef ref){
     final d=ref.watch(planningQueryProvider).valueOrNull;
     final g=d?.catalog.goals[id];
+    final style=Journey.from(d?.settings??const {});
+    final pinned=g!=null&&d?.settings[AppSettingKeys.featuredGoal]==g.id;
     final today=ref.watch(todayProvider);
-    return Scaffold(appBar:AppBar(title:Text(id==null?'Goals':'Goal details'),actions:[
+    return Scaffold(appBar:AppBar(title:Text(id==null?'Goals':style.map),actions:[
       if(g!=null)IconButton(tooltip:'Edit goal',icon:const Icon(Icons.edit_outlined),onPressed:()=>edit(context,ref,goal:g)),
     ]),body:d==null?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(16),children:[
       if(id==null)...[
@@ -138,12 +145,19 @@ class GoalsScreen extends ConsumerWidget {
             trailing:const Icon(Icons.chevron_right),onTap:()=>context.push('/goals/${goal.id}')),
             LinearProgressIndicator(value:goal.progress??0,color:AppColors.gold)]),
       ]else if(g==null)const Text('Goal unavailable')else ...[
-        _panel([_title(g.title),Text(_goalStatus(g)),const SizedBox(height:10),
+        JourneyCard(g,style,details:true),
+        if(!g.archived)TextButton.icon(icon:Icon(pinned?Icons.push_pin:Icons.push_pin_outlined),
+          label:Text(pinned?'Unpin from Today':'Pin to Today'),onPressed:()async{
+            try{await ref.read(appDataProvider.notifier).saveSetting(AppSettingKeys.featuredGoal,pinned?'':g.id);}
+            catch(e){if(context.mounted)_notice(context,e);}
+          }),
+        _panel([Text(_goalStatus(g)),const SizedBox(height:10),
           LinearProgressIndicator(value:g.progress??0,color:AppColors.gold),
           TextButton(onPressed:()=>save(context,ref,g.edit(archive:!g.archived)),child:Text(g.archived?'Restore goal':'Archive goal'))]),
         _title('Milestones'),
         const Text('Confirm outcomes here. Linked work earns its usual points only once.'),
-        for(final s in g.steps)CheckboxListTile(contentPadding:EdgeInsets.zero,title:Text(s.label),subtitle:Text('Weight ${s.weight}'),
+        for(final (pos,s) in g.steps.indexed)CheckboxListTile(contentPadding:EdgeInsets.zero,title:Text(s.label),
+          subtitle:Text('${style.step} ${pos+1} · Weight ${s.weight} · ${s.completed!=null?"Complete":"Pending"}'),
           value:s.completed!=null,onChanged:g.archived?null:(done)=>save(context,ref,g.edit(milestones:[
             for(final m in g.steps) if(m.id==s.id)Milestone(s.id,s.label,s.weight,done==true?DateTime.now().toUtc().toIso8601String():null)else m])),
           secondary:PopupMenuButton<String>(enabled:!g.archived,tooltip:'Milestone options',

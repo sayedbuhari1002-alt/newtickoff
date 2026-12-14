@@ -458,8 +458,11 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     await tx.refreshCatalog();
   });
 
-  Future<void> savePlan(DateTime day,AppData snapshot,int rev,int capacity,int reserve,List<Work> items,String actionId)=>
-    _once('acceptPlan',actionId,[dateKey(day),rev,capacity,reserve,for(final w in items)[w.key,w.minutes,w.stamp,w.finish]],(tx)async{
+  Future<void> savePlan(DateTime day,AppData snapshot,int rev,int capacity,int reserve,List<Work> items,String actionId,{Map<String,int> starts=const {}}){
+    final times=Map<String,int>.unmodifiable(starts);
+    final problem=blockProblem(items,times);
+    if(problem!=null)return Future<void>.error(ArgumentError(problem));
+    return _once('acceptPlan',actionId,[dateKey(day),rev,capacity,reserve,for(final w in items)[w.key,w.minutes,w.stamp,w.finish,if(times.containsKey(w.key))times[w.key]]],(tx)async{
       if(!isSameDay(tx._today,day)||!identical(snapshot,tx._current)){
         throw StateError('Day or work changed. Refresh the draft before saving.');
       }
@@ -474,10 +477,12 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
         if(live==null)throw StateError('This work is unavailable or already included.');
         resolved.add(live.withMinutes(item.minutes));
       }
-      await tx.store.accept(dateKey(day),rev,capacity,reserve,resolved);
+      await tx.store.accept(dateKey(day),rev,capacity,reserve,resolved,starts:times);
       await tx.saveSetting('plan.enabled','true');
       await tx.refreshCatalog();
     });
+
+  }
 
   Future<void> saveReview(DateTime monday,WeekReport report,String reflection,String actionId)=>
     _once('saveReview',actionId,[dateKey(monday),report.saved.length,report.hash,reflection],(tx)async{

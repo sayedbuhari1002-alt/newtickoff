@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'app_dimens.dart';
 
-/// Material theme builder for the three saved Tazkiyane appearance presets.
+/// Material theme builder for the saved Tazkiyane appearance presets.
 class AppTheme {
   AppTheme._();
 
@@ -53,7 +53,10 @@ class AppTheme {
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
         centerTitle: false,
-        titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
+        titleTextStyle: TextStyle(
+          fontFamily:AppColors.family==AppColors.kingdom?'serif':null,
+          fontStyle:AppColors.family==AppColors.arena?FontStyle.italic:FontStyle.normal,
+          fontSize: 20, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: AppColors.sheet,

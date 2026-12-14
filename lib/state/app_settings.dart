@@ -4,6 +4,7 @@ import 'dart:convert';
 class AppSettingKeys {
   AppSettingKeys._();
 
+  static const appearance='ui.appearance', themedWords='ui.themedWords', featuredGoal='ui.featuredGoal';
   static const String theme = 'ui.theme';
   static const String dashboardOrder = 'dashboard.section_order';
   static const String hiddenDashboardWidgets = 'dashboard.hidden_widgets';
@@ -12,12 +13,12 @@ class AppSettingKeys {
 
 /// Section IDs are persisted instead of labels so labels can change safely.
 const List<String> dashboardSectionIds = <String>[
-  'progress',
+  'plan',
   'tasks',
   'habits',
-  'insights',
-  'plan',
+  'progress',
   'next',
+  'insights',
 ];
 
 const Map<String, String> dashboardSectionLabels = <String, String>{
@@ -25,7 +26,7 @@ const Map<String, String> dashboardSectionLabels = <String, String>{
   'tasks': "Today's Tasks",
   'habits': 'Habits Due',
   'insights': 'Insights',
-  'plan':'Daily plan',
+  'plan':'Agenda and featured goal',
   'next':'Do next',
 };
 
@@ -40,7 +41,8 @@ List<String> dashboardSectionOrder(Map<String, String> settings) {
         .where(dashboardSectionIds.contains)
         .toSet()
         .toList();
-    for (final String id in dashboardSectionIds) {
+    // Preserve existing saved layouts, including older partial lists.
+    for (final String id in const ['progress','tasks','habits','insights','plan','next']) {
       if (!order.contains(id)) order.add(id);
     }
     return order;

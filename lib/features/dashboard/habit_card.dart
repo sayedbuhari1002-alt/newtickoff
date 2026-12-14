@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/router/routes.dart';
+import '../planning/journey.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/date_utils.dart';
 import '../../domain/logic/habit_engine.dart';
 import '../../domain/models/models.dart';
 import '../../shared/utils/format.dart';
 import '../../shared/utils/habit_ui.dart';
+import '../../state/app_state.dart';
 import 'day_actions.dart';
 import 'habit_heatmap.dart';
 
@@ -42,7 +44,7 @@ class HabitCard extends ConsumerWidget {
     final bool complete = quit ? !slipped : engine.isCompleted(habit, record);
 
     final List<String> subtitle = <String>[
-      'Streak: ${daysLabel(stats.currentStreak)}',
+      '${Journey.from(ref.watch(habitQueryProvider).valueOrNull?.settings??const {}).streak}: ${daysLabel(stats.currentStreak)}',
     ];
     if (habit.tracking == TrackingMethod.count) {
       subtitle.add(countLabel(habit, record?.count ?? 0));

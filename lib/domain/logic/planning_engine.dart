@@ -121,3 +121,24 @@ String outcomeFor(AppData data,String day,Commitment item){
   if(type=='checklist')return checklist(r?.checklistItemIds??h.checklist.map((x)=>x.id).toSet(),r?.checkedItemIds??{});
   return outcome(r?.done??false);
 }
+
+/// Validate local wall-clock intervals. A block may end exactly at midnight.
+/// A missing start means the work can be done at any time.
+String? blockProblem(List<Work> items, Map<String,int> starts) {
+  final timed=items.where((w)=>starts.containsKey(w.key)).toList()
+    ..sort((a,b)=>starts[a.key]!.compareTo(starts[b.key]!));
+  if(timed.length!=starts.length)return 'Remove times for work outside the draft.';
+  int end=0;
+  Work? previous;
+  for(final w in timed){
+    final start=starts[w.key]!;
+    if(!validMinutes(w.minutes))return 'Estimate ${w.title} before scheduling it.';
+    if(start<0||start+w.minutes!>1440)return '${w.title} must fit within this day.';
+    if(start<end)return '${previous!.title} overlaps ${w.title}. Choose another start time.';
+    previous=w;
+    end=start+w.minutes!;
+  }
+  return null;
+}
+
+String clockLabel(int minute)=>'${(minute~/60).toString().padLeft(2,"0")}:${(minute%60).toString().padLeft(2,"0")}';

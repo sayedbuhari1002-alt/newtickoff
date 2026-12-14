@@ -18,6 +18,8 @@ import '../../state/app_state.dart';
 import '../tasks/task_card.dart';
 import 'day_actions.dart';
 import '../planning/planning_screens.dart';
+import '../planning/journey.dart';
+import '../../domain/models/planning.dart';
 import 'dashboard_providers.dart';
 import '../../domain/logic/execution.dart';
 
@@ -30,13 +32,8 @@ class DashboardScreen extends ConsumerWidget {
     final DateTime today = ref.watch(todayProvider);
     final DateTime selected = ref.watch(selectedDateProvider);
     final AsyncValue<AppData> async = ref.watch(planningQueryProvider);
+    final style=Journey.from(async.valueOrNull?.settings??const {});
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showCreateMenu(context),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Create'),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -52,17 +49,17 @@ class DashboardScreen extends ConsumerWidget {
                       children: <Widget>[
                         Text(
                           '${headerPrefix(selected, today)}, ${dayMonthLabel(selected)}',
-                          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+                          style:style.heading(23),maxLines:2,overflow:TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 2),
-                        Text('Your day, at a glance', style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+                        Text(MaterialLocalizations.of(context).formatFullDate(selected).split(",").first,maxLines:1,overflow:TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
                       ],
                     ),
                   ),
                   IconButton(
                     tooltip: 'Daily plan',
                     icon:const Icon(Icons.event_note_outlined),
-                    onPressed:()=>context.push('/plan/${dateKey(today)}'),
+                    onPressed:()=>context.push('/plan/${dateKey(selected)}'),
                   ),
                   IconButton(
                     tooltip: 'Analytics',
@@ -101,40 +98,7 @@ class DashboardScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _showCreateMenu(BuildContext context) async {
-    final String? choice = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (BuildContext sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 4, 20, 12),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text('Create new', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.check_circle_outline_rounded),
-              title: const Text('Add Habit'),
-              onTap: () => Navigator.pop(sheetContext, 'habit'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.task_alt_rounded),
-              title: const Text('Add Task'),
-              onTap: () => Navigator.pop(sheetContext, 'task'),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-    if (!context.mounted || choice == null) return;
-    if (choice == 'habit') context.push(AppRoutes.habitNew);
-    if (choice == 'task') context.push(AppRoutes.taskNew);
-  }
+
 }
 
 class _OverviewBody extends ConsumerWidget {
@@ -180,9 +144,14 @@ class _OverviewBody extends ConsumerWidget {
         ref.watch(reminderPermissionProvider).valueOrNull;
     final Set<String> hidden = hiddenDashboardWidgets(data.settings);
     final List<String> order = dashboardSectionOrder(data.settings);
+    final plan=ref.watch(planDayProvider(dateKey(selected)));
+    final visible=hidden.contains('plan')?const PlanDay():plan.valueOrNull??const PlanDay();
+    final planned={for(final c in visible.active)c.key};
+    final outside=dayTasks.where((t)=>!planned.contains('task/${t.id}')).toList();
+    final anytime=dueHabits.where((h)=>!planned.contains('habit/${h.id}')).toList();
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(AppDimens.pagePadding, 0, AppDimens.pagePadding, 104),
+      padding: const EdgeInsets.fromLTRB(AppDimens.pagePadding, 0, AppDimens.pagePadding, 22),
       children: <Widget>[
         if (hasConfiguredReminder &&
             reminderPermissions != null &&
@@ -205,10 +174,13 @@ class _OverviewBody extends ConsumerWidget {
                     doneHabits: doneHabits,
                     totalHabits: dueHabits.length,
                   ),
-                'tasks' => _tasksSection(context, ref, dayTasks, today),
-                'habits' => _habitsSection(context, ref, data, habits, dueHabits, selected),
+                'tasks' => outside.isEmpty&&visible.rev>0?const SizedBox.shrink():_tasksSection(context, ref, outside, today,selected),
+                'habits' => anytime.isEmpty&&visible.rev>0?const SizedBox.shrink():_habitsSection(context, ref, data, habits, anytime, selected),
                 'insights' => _insightsSection(context),
-                'plan'=>PlanCard(selected),
+                'plan'=>plan.when(
+                  data:(p)=>Agenda(selected,p,data),
+                  loading:()=>const LinearProgressIndicator(),
+                  error:(e,_)=>Text('Schedule unavailable · $e')),
                 'next'=> isSameDay(selected,today) && data.settings['plan.enabled']=='true'?const NextCard():const SizedBox.shrink(),
                 _ => const SizedBox.shrink(),
               },
@@ -271,13 +243,14 @@ class _OverviewBody extends ConsumerWidget {
     WidgetRef ref,
     List<Task> dayTasks,
     DateTime today,
+    DateTime shown,
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Row(
           children: <Widget>[
-            const Expanded(child: Text("Today's Tasks", style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
+            Expanded(child: Text(isSameDay(today,shown)?"Today's Tasks":'Tasks · ${dayMonthLabel(shown)}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
             TextButton(onPressed: () => context.go(AppRoutes.tasks), child: const Text('View all')),
           ],
         ),
@@ -370,6 +343,8 @@ class _OverviewBody extends ConsumerWidget {
                   _DashboardHabitRow(
                     habit: dueHabits[i],
                     engine: habits,
+                    week:[for(var n=6;n>=0;n--)habits.outcomeOn(dueHabits[i],addDays(selected,-n),
+                      data.recordsFor(dueHabits[i].id),habits.startDate(dueHabits[i],data.recordsFor(dueHabits[i].id)))],
                     record: data.recordsFor(dueHabits[i].id)[dateKey(selected)],
                     onOpen: () => context.push(AppRoutes.habitDetail(dueHabits[i].id, date: selectedDate)),
                     onTrack: () => tapDay(context, ref, dueHabits[i], selected),
@@ -459,6 +434,7 @@ class _DashboardHabitRow extends StatelessWidget {
   const _DashboardHabitRow({
     required this.habit,
     required this.engine,
+    required this.week,
     required this.record,
     required this.onOpen,
     required this.onTrack,
@@ -466,6 +442,7 @@ class _DashboardHabitRow extends StatelessWidget {
 
   final Habit habit;
   final HabitEngine engine;
+  final List<DayOutcome> week;
   final CompletionRecord? record;
   final VoidCallback onOpen;
   final VoidCallback onTrack;
@@ -500,6 +477,12 @@ class _DashboardHabitRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(habit.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height:5),
+                  Semantics(label:'Last 7 days · ${week.where((v)=>v==DayOutcome.success).length} successful',
+                    child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:138),
+                      child:Row(children:[for(final result in week)Expanded(child:Container(height:6,
+                        margin:const EdgeInsets.only(right:3),decoration:BoxDecoration(borderRadius:BorderRadius.circular(3),
+                          color:result==DayOutcome.success?AppColors.primaryAccent:result==DayOutcome.failure?AppColors.danger:AppColors.border)))]))),
                   if (countDetail.isNotEmpty)
                     Text(countDetail.trimLeft().replaceFirst('· ', ''), style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
                 ],

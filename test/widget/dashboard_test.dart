@@ -24,11 +24,13 @@ void main() {
   });
 
   testWidgets(
-    'middle bottom-navigation tab opens Productivity instead of Activity',
+    'More opens the Productivity branch',
     (WidgetTester tester) async {
       await pumpApp(tester);
 
       expect(find.text('Activity'), findsNothing);
+      await tester.tap(find.text('More').last);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Productivity').last);
       await tester.pumpAndSettle();
 
@@ -61,7 +63,9 @@ void main() {
       );
 
     await pumpApp(tester, repo: repo);
-    await tester.tap(find.text('Productivity').last);
+    await tester.tap(find.text('More').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Productivity').last);
     await tester.pumpAndSettle();
 
     expect(find.text('Suggested Next'), findsOneWidget);

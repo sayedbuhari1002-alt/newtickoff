@@ -61,6 +61,11 @@ class Commitment {
   final String key,outcome;
   final int minutes;
   final Fields finish;
+  // Optional local clock metadata accompanies the immutable acceptance snapshot.
+  int? get startMinute {
+    final start=finish['startMinute'];
+    return start is int && start>=0 && start+minutes<=1440?start:null;
+  }
   bool get met=>outcome=='met'||outcome=='removed_met';
 }
 

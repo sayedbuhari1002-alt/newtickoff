@@ -32,6 +32,21 @@ void main(){
     n=scope.read(appDataProvider.notifier);
   });
   tearDown(()async{scope.dispose();await db.close();});
+  test('Clock times survive SQLite revisions and invalid blocks leave the plan intact',()async{
+    await n.saveTask(task('a'),profile:const Profile(minutes:15));
+    await n.saveTask(task('b'),profile:const Profile(minutes:45));
+    final snapshot=scope.read(appDataProvider).requireValue;
+    final items=workPool(snapshot,day);
+    await n.savePlan(day,snapshot,0,70,10,items,'schedule',starts:{'task/a':540});
+    final current=scope.read(appDataProvider).requireValue;
+    await expectLater(n.savePlan(day,current,1,70,10,items,'conflict',starts:{'task/a':540,'task/b':550}),throwsArgumentError);
+    expect((await repo.planning.readDay(key)).rev,1);
+    await n.savePlan(day,current,1,70,10,items,'revision',starts:{'task/a':600});
+    final saved=await repo.planning.readDay(key);
+    expect(saved.original.firstWhere((x)=>x.key=='task/a').startMinute,540);
+    expect(saved.active.firstWhere((x)=>x.key=='task/a').startMinute,600);
+    expect(saved.active.firstWhere((x)=>x.key=='task/b').startMinute,isNull);
+  });
   test('accept, retry, complete, revise, undo and review the week after reopening',()async{
     await n.saveGoal(const Goal('g','Course',[Milestone('m','Study',2)]));
     await n.saveTask(task('a'),profile:const Profile(minutes:15,goal:'g'));

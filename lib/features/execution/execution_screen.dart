@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/router/routes.dart';
+import '../planning/journey.dart';
 import '../../core/utils/date_utils.dart';
 import '../../domain/logic/execution.dart';
 import '../../domain/logic/planning_engine.dart';
@@ -25,7 +26,8 @@ Widget _heading(String title)=>Padding(padding:const EdgeInsets.symmetric(vertic
  child:Text(title,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w700)));
 
 class FocusScreen extends ConsumerStatefulWidget{
-  const FocusScreen(this.source,{super.key});
+  const FocusScreen(this.source,{super.key,this.minutes});
+  final int? minutes;
   final String source;
   @override ConsumerState<FocusScreen> createState()=>_FocusState();
 }
@@ -61,13 +63,13 @@ class _FocusState extends ConsumerState<FocusScreen>{
     final writer=ref.read(appDataProvider.notifier);
     final now=DateTime.now().millisecondsSinceEpoch;
     if(limit==null){
-      minutes.text=(d.catalog.profile(key).minutes??25).toString();
+      minutes.text=(validMinutes(widget.minutes)?widget.minutes!:(d.catalog.profile(key).minutes??25)).toString();
       limit=0;
     }
     final estimate=int.tryParse(minutes.text)??0;
     final suggestion=!adopted&&active==null && key.isNotEmpty?suggestedMinutes(history(d),groupFor(d,key),estimate):null;
     final elapsed=active?.elapsed(now)??0;
-    return Scaffold(appBar:AppBar(title:const Text('Focus')),body:ListView(padding:const EdgeInsets.all(20),children:[
+    return Scaffold(appBar:AppBar(title:Text(Journey.from(d.settings).focus)),body:ListView(padding:const EdgeInsets.all(20),children:[
       _heading(_title(d,key)),
       if(active==null)...[
         TextField(controller:minutes,keyboardType:TextInputType.number,onChanged:(_)=>setState(()=>adopted=false),
@@ -84,7 +86,14 @@ class _FocusState extends ConsumerState<FocusScreen>{
       ]else...[
         if(widget.source.isNotEmpty&&widget.source!=key)const Text('Finish the existing timer before switching work.'),
         const SizedBox(height:30),
-        Center(child:Text(_clock(active.limit==0?elapsed:active.limit*60000-elapsed),style:Theme.of(context).textTheme.displayMedium)),
+        Center(child:SizedBox.square(dimension:216,child:Stack(alignment:Alignment.center,children:[
+          Positioned.fill(child:CircularProgressIndicator(
+            value:(elapsed/(60000*(active.limit==0?active.estimate:active.limit))).clamp(0,1).toDouble(),
+            backgroundColor:Theme.of(context).colorScheme.surfaceContainerHighest,strokeWidth:9)),
+          Padding(padding:const EdgeInsets.all(18),child:FittedBox(fit:BoxFit.scaleDown,
+            child:Text(_clock(active.limit==0?elapsed:active.limit*60000-elapsed),style:Theme.of(context).textTheme.displayMedium))),
+        ]))),
+        const SizedBox(height:18),
         Center(child:Text(active.ended(now)?'Time is up':active.started==null?'Paused':'In progress')),
         const SizedBox(height:24),
         Text('Estimate · ${active.estimate} min     Actual · ${_clock(elapsed)}'),
