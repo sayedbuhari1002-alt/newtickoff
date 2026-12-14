@@ -227,7 +227,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
               roots[root.id] = root;
             }
             final List<Task> topLevelTasks = rootOrder.map((String id) => roots[id]!).toList();
-            final HabitEngine habitEngine = HabitEngine(today: currentDay);
+            final HabitEngine habitEngine = HabitEngine(today: currentDay,settings:data.settings,versions:data.versions);
             final List<Habit> habits = data.activeHabits.where((Habit habit) {
               if (habit.type != HabitType.build) return false;
               final String habitCategory = data.categoryById(habit.categoryId)?.name ?? '';

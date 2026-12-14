@@ -9,6 +9,7 @@ import '../../data/services/productivity_usage_service.dart';
 import '../../domain/logic/productivity_engine.dart';
 import '../../domain/models/models.dart';
 import '../../shared/widgets/correction_dialog.dart';
+import '../../domain/logic/execution.dart';
 import '../../state/app_data.dart';
 import '../../state/score_book.dart';
 import '../../state/app_state.dart';
@@ -441,7 +442,9 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
         dailyTotals: usage.dailyTotals,generation:generation,rules:data.distractionCategories,
       );
       _usageStale=false;
-      if (mounted && showMessage) _message('App usage refreshed for ${_dateLabel(requested)}.');
+      if(!mounted)return;
+      final alerts=usageAlerts(ref.read(appDataProvider).requireValue,_dateKey(requested));
+      if(alerts.isNotEmpty){_message(alerts.first);}else if (mounted && showMessage) _message('App usage refreshed for ${_dateLabel(requested)}.');
     } catch (error) {
       _usageStale=true;
       if (mounted && showMessage) _message('Usage tracking could not be refreshed: $error');
@@ -502,6 +505,8 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
       children: <Widget>[
         _dateSelector(),
         const SizedBox(height: 12),
+        if(score.target==0)const Text('Rest day · no productivity target'),
+        if(_isToday)for(final alert in usageAlerts(data,selectedDateKey))ListTile(leading:const Icon(Icons.timer_outlined),title:Text(alert)),
         _scoreCard(score, data),
         const SizedBox(height: 14),
         _suggestedNextCard(context, suggestedTasks),

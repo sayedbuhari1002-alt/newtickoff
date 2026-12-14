@@ -21,7 +21,7 @@ int compareWork(Work a,Work b){
 
 List<Work> workPool(AppData data,DateTime day){
   final result=<Work>[];
-  final engine=HabitEngine(today:day,versions:data.versions);
+  final engine=HabitEngine(today:day,versions:data.versions,settings:data.settings);
   bool linked(Profile p)=>data.catalog.goals[p.goal]?.archived==false;
   final parents=data.tasks.map((t)=>t.parentTaskId).whereType<String>().toSet();
   final paused=data.tasks.where((t)=>t.isPaused).map((t)=>t.id).toSet();

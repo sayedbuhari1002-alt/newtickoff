@@ -105,7 +105,7 @@ Future<WeekReport> _week(PlanningStore? store,AppData data,DateTime monday,DateT
     if(evidence){
       coverage++;
       raw+=units;
-      if(score.rawNetScore>=score.target)hits++;
+      if(score.target>0&&score.rawNetScore>=score.target)hits++;
     }
     final observed=data.appUsageDailyTotals.where((t)=>t.dateKey==k && t.nativeStatsAvailable).map((t)=>t.packageName).toSet();
     daily.add({'day':k,'raw':evidence?units:null,'target':score.target,'rev':p.rev,
@@ -113,12 +113,12 @@ Future<WeekReport> _week(PlanningStore? store,AppData data,DateTime monday,DateT
       'outcomes':[for(final c in p.original)[c.key,c.minutes,c.outcome]],
       'score':evidence?sha256.convert(utf8.encode(ScoreBook.encode(score))).toString():null});
   }
-  final engine=HabitEngine(today:today,versions:data.versions);
+  final engine=HabitEngine(today:today,versions:data.versions,settings:data.settings);
   var tally=Tally.zero;
   for(final h in data.habits){
     tally=tally+engine.tallyRange(h,data.recordsFor(h.id),monday,end);
   }
-  final summary=<String,dynamic>{'v':1,'raw':raw,'coverage':coverage,'hits':hits,'total':total,'earned':earned,'partial':partial,
+  final summary=<String,dynamic>{'v':1,'raw':raw,'coverage':coverage,'hits':hits,'targetDays':daily.where((r)=>r['raw']!=null&&r['target']>0).length,'total':total,'earned':earned,'partial':partial,
     'planned':planned,'revised':revised,'removed':removed,'days':daily,'expected':tally.expected,'achieved':tally.completed,
     'goals':await store?.goalsAt(dateKey(end))??{},'previous':await store?.goalsAt(dateKey(addDays(monday,-1)))??{}};
   return WeekReport(summary,await store?.reviews(dateKey(monday))??[]);

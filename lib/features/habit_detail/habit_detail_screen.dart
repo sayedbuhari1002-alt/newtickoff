@@ -107,6 +107,8 @@ class HabitDetailScreen extends ConsumerWidget {
                         onPressed: goBack,
                       ),
                       const Spacer(),
+                      if(!quit&&!habit.isArchived)IconButton(tooltip:'Focus',icon:const Icon(Icons.timer_outlined),
+                        onPressed:()=>context.push(Uri(path:'/focus',queryParameters:{'key':'habit/${habit.id}'}).toString())),
                       IconButton(
                         tooltip: 'Options',
                         icon: const Icon(Icons.more_vert),

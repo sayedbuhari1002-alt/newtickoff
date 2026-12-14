@@ -524,17 +524,19 @@ class TaskReminderService {
     Habit habit, {
     bool requestPermissions = false,
     bool skipToday = false,
+    Set<int> restWeekdays=const {},
   }) =>
       _runQueued('habit:${habit.id}', () => _scheduleHabitNow(
             habit,
             requestPermissions: requestPermissions,
-            skipToday: skipToday,
+            skipToday: skipToday,restWeekdays:restWeekdays,
           ));
 
   Future<void> _scheduleHabitNow(
     Habit habit, {
     bool requestPermissions = false,
     bool skipToday = false,
+    Set<int> restWeekdays=const {},
   }) async {
     await initialise();
     try {
@@ -568,6 +570,7 @@ class TaskReminderService {
       for (final entry in reminders) {
         final List<int> weekdays = entry.reminder.weekdays.toList()..sort();
         for (final int weekday in weekdays) {
+          if(restWeekdays.contains(weekday))continue;
           if (weekday < DateTime.monday || weekday > DateTime.sunday) continue;
           final DateTime firstOccurrence = _nextWeekdayTime(
             now: now,

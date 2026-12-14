@@ -17,11 +17,15 @@ import '../domain/models/models.dart';
 import '../domain/models/planning.dart';
 import '../domain/logic/planning_engine.dart';
 import '../data/repositories/planning_store.dart';
+import '../domain/logic/execution.dart';
+import '../data/services/portable_backup.dart';
+import '../domain/logic/week_rules.dart';
 import 'app_data.dart';
 import 'app_settings.dart';
 import 'score_book.dart';
 part 'feature_queries.dart';
 part 'planning_commands.dart';
+part 'execution_commands.dart';
 part 'corrections.dart';
 part 'habit_commands.dart';
 part 'task_commands.dart';
@@ -39,7 +43,7 @@ class _Change {
   AppData _current;
   final DateTime _today;
   final DateTime _now;
-  HabitEngine get _engine=>HabitEngine(today:_today,versions:_current.versions);
+  HabitEngine get _engine=>HabitEngine(today:_today,versions:_current.versions,settings:_current.settings);
   final effects=<String,bool>{};
   final orphans=<String>{};
   final changedDays=<String>{};
@@ -137,7 +141,7 @@ final Provider<DateTime> todayProvider = Provider<DateTime>((Ref ref) {
 
 /// Streak / completion / score rules bound to today's date.
 final Provider<HabitEngine> habitEngineProvider = Provider<HabitEngine>(
-  (Ref ref) => HabitEngine(today: ref.watch(todayProvider),versions:ref.watch(appDataProvider.select((s)=>s.valueOrNull?.versions)) ?? const {}),
+  (Ref ref) => HabitEngine(today: ref.watch(todayProvider),settings:ref.watch(appDataProvider.select((s)=>s.valueOrNull?.settings))??const {},versions:ref.watch(appDataProvider.select((s)=>s.valueOrNull?.versions)) ?? const {}),
 );
 
 /// Loads everything from the repository and exposes all changes. Every write
@@ -261,6 +265,27 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     return result;
   }
 
+  Future<Bundle> backupData(Directory dir)=>_serial(()async{
+    if(state.valueOrNull==null)await future;
+    return (_repo as CommandStore).atomic((repo)=>snapshot(_planning(repo)!.db,dir));
+  });
+
+  Future<void> restoreData(Bundle bundle,Directory dir,AppData expected)=>_serial(()async{
+    if(!identical(expected,_current))throw StateError('Data changed. Review the backup again.');
+    final files=<File>[];
+    try{
+      await (_repo as CommandStore).atomic<void>((repo)=>importBundle(_planning(repo)!.db,bundle,dir,files));
+    }catch(_){
+      for(final file in files){
+        try{if(await file.exists())await file.delete();}catch(_){}
+      }
+      rethrow;
+    }
+    for(final task in expected.tasks){await TaskReminderService.instance.cancelTask(task.id);}
+    for(final h in expected.habits){await TaskReminderService.instance.cancelHabit(h.id);}
+    state=AsyncData(await build());
+  });
+
   Future<void> reload()=>_serial(() async{
     if(state.valueOrNull==null) await future;
     final next=await build();
@@ -331,7 +356,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
           await service.cancelHabit(id);
         }else{
           final done=habit.type==HabitType.build && HabitEngine(today:today).isCompleted(habit,data.recordsFor(id)[dateKey(today)]);
-          await service.scheduleHabit(habit,requestPermissions:request,skipToday:done);
+          await service.scheduleHabit(habit,requestPermissions:request,skipToday:done,restWeekdays:{for(int i=0;i<7;i++)if(weekdayTarget(data.settings,addDays(today,i))==0)addDays(today,i).weekday});
         }
       }
       if (token.isNotEmpty) await store?.acknowledge(scope,token);

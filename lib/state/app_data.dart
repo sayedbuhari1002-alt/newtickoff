@@ -1,5 +1,6 @@
 import '../domain/models/models.dart';
 import '../domain/models/planning.dart';
+import '../domain/logic/week_rules.dart';
 
 /// Everything loaded from the database, held in memory (a personal habit
 /// tracker has at most a few thousand records, so this is fast and simple).
@@ -228,6 +229,8 @@ class AppData {
     final String key = '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
     final double? override = productivityTargetOverrides[key];
     if (override != null) return override;
+    final custom=weekdayTarget(settings,date);
+    if(custom!=null)return custom;
     final List<ProductivityTargetChange> changes = List<ProductivityTargetChange>.of(productivityTargets)
       ..sort((a, b) => a.effectiveDate.compareTo(b.effectiveDate));
     double target = 15.0;

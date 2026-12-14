@@ -60,6 +60,8 @@ class TaskDetailScreen extends ConsumerWidget {
             leading: backButton,
             title: const Text('Task Details'),
             actions: <Widget>[
+              if(!isGroup&&!task.isCompleted&&!task.isPaused)IconButton(tooltip:'Focus',icon:const Icon(Icons.timer_outlined),
+                onPressed:()=>context.push(Uri(path:'/focus',queryParameters:{'key':'task/${task.id}'}).toString())),
               PopupMenuButton<String>(
                 tooltip: 'Task actions',
                 onSelected: (String value) async {

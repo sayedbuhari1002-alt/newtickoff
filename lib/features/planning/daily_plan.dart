@@ -119,6 +119,39 @@ class _DraftState extends ConsumerState<_Draft>{
     }
   }
   @override void dispose(){capacity.dispose();reserve.dispose();super.dispose();}
+  Future<void> replan()async{
+    final remaining=await _minutes(context,'Minutes still available',cap);
+    if(remaining==null||!mounted)return;
+    final buffer=remaining~/10;
+    final available={for(final w in chosen)w.key:w};
+    final learned=history(snapshot);
+    final candidates=<Work>[];
+    for(final w in pool){
+      final prior=available[w.key];
+      if(w.invitedOnly&&prior==null)continue;
+      final minutes=prior?.minutes??w.minutes;
+      final suggested=minutes==null||prior!=null?null:suggestedMinutes(learned,groupFor(snapshot,w.key),minutes);
+      candidates.add(Work(w.key,w.title,suggested??minutes,w.band,w.priority,w.finish,deadline:w.deadline,linked:w.linked,stamp:w.stamp));
+    }
+    final proposal=draftPlan(candidates,remaining,buffer);
+    final outside=candidates.where((w)=>!proposal.any((x)=>x.key==w.key));
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:const Text('Review remaining day'),
+      content:SingleChildScrollView(child:Text([
+        '$remaining min available · $buffer reserved',
+        'Keeps current estimates and uses learned estimates for new work where available.',
+        for(final w in proposal)'${w.title} · ${w.minutes} min',
+        'Outside this draft',
+        for(final w in outside)w.title,
+        'Source dates and your original plan stay unchanged.',
+      ].join('\n'))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Use draft'))]));
+    if(ok==true&&mounted)setState((){
+      capacity.text='$remaining';reserve.text='$buffer';chosen=proposal;
+    });
+  }
+
   Future<void> save()async{
     setState(()=>busy=true);
     try{
@@ -131,7 +164,8 @@ class _DraftState extends ConsumerState<_Draft>{
     finally{if(mounted)setState(()=>busy=false);}
   }
   Future<void> estimate(Work work,{bool add=false}) async{
-    final value=await _minutes(context,'Today’s estimate',work.minutes);
+    final learned=suggestedMinutes(history(snapshot),groupFor(snapshot,work.key),work.minutes??0);
+    final value=await _minutes(context,learned==null?'Today’s estimate':'Suggested $learned min · previous ${work.minutes}',learned??work.minutes);
     if(value==null||!mounted)return;
     setState((){
       final updated=work.withMinutes(value);
@@ -184,6 +218,7 @@ class _DraftState extends ConsumerState<_Draft>{
         ]),
         if(stale)const Text('Your data changed. Reset the draft before saving.'),
       ]),
+      OutlinedButton.icon(onPressed:stale||busy?null:replan,icon:const Icon(Icons.auto_awesome),label:const Text('Replan remaining day')),
       for(final t in conflicts)ListTile(title:Text(t.title),subtitle:const Text('Planned after its deadline. Review dates.'),
         onTap:()=>context.push(AppRoutes.taskEdit(t.id))),
       if(rest.any((w)=>w.band<2))Text('Due or overdue outside this draft · ${rest.where((w)=>w.band<2).length}',style:TextStyle(color:AppColors.gold)),

@@ -25,6 +25,9 @@ class SettingsScreen extends StatelessWidget {
                 label: 'Share Progress',
                 route: AppRoutes.shareProgress,
               ),
+              _Tile(icon:Icons.timer_outlined,label:'Focus and insights',route:'/execution'),
+              _Tile(icon:Icons.calendar_month,label:'Weekly targets and rest',route:'/week-settings'),
+              _Tile(icon:Icons.backup_outlined,label:'Backup and restore',route:'/backup'),
             ],
           ),
           _Group(

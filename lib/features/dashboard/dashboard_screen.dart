@@ -19,6 +19,7 @@ import '../tasks/task_card.dart';
 import 'day_actions.dart';
 import '../planning/planning_screens.dart';
 import 'dashboard_providers.dart';
+import '../../domain/logic/execution.dart';
 
 /// Overview of the selected day: task and habit progress are kept independent.
 class DashboardScreen extends ConsumerWidget {
@@ -189,6 +190,7 @@ class _OverviewBody extends ConsumerWidget {
           _ReminderWarningBanner(status: reminderPermissions),
           const SizedBox(height: AppDimens.gap),
         ],
+        if(activeRun(data)!=null)ListTile(leading:const Icon(Icons.timer_outlined),title:Text(activeRun(data)!.started==null?'Focus paused':'Focus timer'),onTap:()=>context.push('/focus')),
         for (final String id in order)
           if (!hidden.contains(id))
             Padding(
@@ -391,6 +393,7 @@ class _OverviewBody extends ConsumerWidget {
       children: <Widget>[
         Row(
           children: <Widget>[
+            IconButton(tooltip:'Focus and insights',icon:const Icon(Icons.timer_outlined),onPressed:()=>context.push('/execution')),
             const Expanded(child: Text('Insights', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
             TextButton(onPressed: () => context.push(AppRoutes.analytics), child: const Text('View analytics')),
           ],

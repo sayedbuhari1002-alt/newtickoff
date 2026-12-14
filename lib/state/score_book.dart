@@ -50,7 +50,7 @@ class ScoreBook {
     final history=_history[data.taskActivities] ??= _byDay(data.taskActivities,(v)=>v.occurredAt);
     final boundary=DateTime.tryParse(data.settings[AppSettingKeys.productivityScoringStartDate] ?? '');
     final old=boundary==null || dateOnly(day).isBefore(boundary);
-    final rules=HabitEngine(today:today,versions:data.versions);
+    final rules=HabitEngine(today:today,versions:data.versions,settings:data.settings);
     final future=dateOnly(day).isAfter(today);
     // New-format historical rows carry the day's completion and group
     // state. Do not build maps of every live task for empty historical days.

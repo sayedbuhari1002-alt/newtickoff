@@ -11,7 +11,7 @@ Provider<AsyncValue<AppData>> _project(Object Function(AppData) select) =>
       return ref.read(appDataProvider);
     });
 
-final habitQueryProvider=_project((d)=>(d.habits,d.versions,d.categories,d.completions,d.achievements));
+final habitQueryProvider=_project((d)=>(d.habits,d.versions,d.categories,d.completions,d.achievements,d.settings));
 final taskQueryProvider=_project((d)=>(d.catalog,d.tasks,d.taskActivities,d.taskProgressEvents,d.categories,d.taskTemplates));
 final planningQueryProvider=_project((d)=>(d.catalog,d.tasks,d.habits,d.categories,d.versions,d.completions,d.settings));
 final journalQueryProvider=_project((d)=>(d.notes,d.habits,d.expenses,d.expenseCategories));
@@ -19,4 +19,4 @@ final productivityQueryProvider=_project((d)=>(
     d.habits,d.versions,d.completions,d.tasks,d.taskActivities,d.taskProgressEvents,
     d.distractionCategories,d.distractionLogs,d.appUsageRecords,d.appUsageDailyTotals,
     d.productivityTargets,d.productivityTargetOverrides,d.recorded,
-    d.settings[AppSettingKeys.productivityScoringStartDate]));
+    d.settings));

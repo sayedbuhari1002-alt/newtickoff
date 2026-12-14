@@ -42,7 +42,7 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody>{
   String planRate(Fields m)=>m['total']==0?'No accepted plans':
     '${m["partial"]==true?"At least ":""}${(100*m["earned"]/m["total"]).round()}% · ${m["earned"]}/${m["total"]} planned min';
   String points(Fields m)=>m['coverage']==0?'No measured scores':
-    '${(m["raw"]/1000000).toStringAsFixed(2)} raw points · ${m["hits"]}/${m["coverage"]} days at target';
+    '${(m["raw"]/1000000).toStringAsFixed(2)} raw points · ${m["hits"]}/${m["targetDays"]??m["coverage"]} days at target';
   String goalLine(Fields g,Fields? prior){
     final text=g['total']==0?'No milestones':'${(100*g["earned"]/g["total"]).round()}%';
     if(prior==null||prior['archived']==true||prior['total']==0)return text;

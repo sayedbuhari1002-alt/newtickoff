@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'week_rules.dart';
 
 import '../../core/utils/date_utils.dart';
 import '../models/models.dart';
@@ -106,7 +107,9 @@ class _Streaks {
 ///
 /// [today] must be a date-only value in local time.
 class HabitEngine {
-  const HabitEngine({required this.today,this.versions=const {}});
+  const HabitEngine({required this.today,this.versions=const {},this.settings=const {}});
+  final Map<String,String> settings;
+  bool resting(DateTime d)=>weekdayTarget(settings,d)==0;
   final Map<String,Map<String,Habit>> versions;
 
   final DateTime today;
@@ -164,6 +167,7 @@ class HabitEngine {
   ) {
     final DateTime day = dateOnly(date);
     if (day.isAfter(today)) return DayOutcome.future;
+    if(resting(day))return DayOutcome.notScheduled;
     if (day.isBefore(start)) return DayOutcome.beforeStart;
     final CompletionRecord? record = records[dateKey(day)];
     habit = rulesOn(habit,day);
@@ -194,7 +198,7 @@ class HabitEngine {
   ) {
     final DateTime day = dateOnly(date);
     habit=rulesOn(habit,day);
-    if (habit.isArchived || habit.type != HabitType.build) return false;
+    if (resting(day)||habit.isArchived || habit.type != HabitType.build) return false;
     if (day.isBefore(startDate(habit, records))) return false;
     if (_isFlexible(habit)) {
       if (isCompleted(habit, records[dateKey(day)])) return true;
@@ -213,7 +217,7 @@ class HabitEngine {
   ) {
     final DateTime day = dateOnly(date);
     final DateTime start = startDate(habit, records);
-    if (day.isAfter(today) || day.isBefore(start)) return false;
+    if (resting(day)||day.isAfter(today) || day.isBefore(start)) return false;
     if (habit.type == HabitType.quit) return true;
     return isScheduledOn(habit, day, records);
   }
@@ -226,7 +230,7 @@ class HabitEngine {
     final DateTime ps = _periodStart(habit, day);
     int count = 0;
     for (DateTime d = ps; d.isBefore(day); d = addDays(d, 1)) {
-      if (isCompleted(habit, records[dateKey(d)])) count++;
+      if (!resting(d)&&isCompleted(habit, records[dateKey(d)])) count++;
     }
     return count;
   }
@@ -262,7 +266,7 @@ class HabitEngine {
     DateTime start,
   ) {
     final DateTime day = dateOnly(date);
-    if (day.isAfter(today) || day.isBefore(start)) return Tally.zero;
+    if (resting(day)||day.isAfter(today) || day.isBefore(start)) return Tally.zero;
     final CompletionRecord? record = records[dateKey(day)];
     habit = rulesOn(habit,day);
     final bool partialProgress = _usesPartialAnalyticsProgress(habit);
@@ -379,13 +383,16 @@ class HabitEngine {
       final target=initial.schedule.isFlexible ? initial.schedule.timesPerPeriod : habit.schedule.timesPerPeriod;
       final DateTime pe = _periodEnd(habit, ps);
       int completed = 0;
+      int eligible=0;
       for (DateTime d = ps; !d.isAfter(pe) && !d.isAfter(today); d = addDays(d, 1)) {
-        if (d.isBefore(start)) continue;
+        if (d.isBefore(start)||resting(d)) continue;
+        eligible++;
         if (isCompleted(habit, records[dateKey(d)])) completed++;
       }
       final bool closed = pe.isBefore(today);
       final bool partialFirst = start.isAfter(ps);
-      if (completed >= target) {
+      if(eligible==0)continue;
+      if (completed >= (closed?math.min(target,eligible):target)) {
         run += completed;
         if (run > best) best = run;
       } else if (!closed) {

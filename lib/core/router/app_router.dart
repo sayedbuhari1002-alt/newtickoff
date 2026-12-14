@@ -8,6 +8,8 @@ import '../../features/analytics/analytics_screen.dart';
 import '../../features/analytics/unified_analytics_screen.dart';
 import '../../features/dashboard/dashboard_screen.dart';
 import '../../features/planning/planning_screens.dart';
+import '../../features/execution/execution_screen.dart';
+import '../../features/execution/backup_screen.dart';
 import '../../features/dashboard/habits_screen.dart';
 import '../../features/habit_detail/habit_detail_screen.dart';
 import '../../features/habit_form/habit_form_screen.dart';
@@ -69,6 +71,10 @@ GoRouter buildRouter({String initialLocation = AppRoutes.dashboard}) {
           ]),
         ],
       ),
+      GoRoute(path:'/execution',builder:(_,s)=>const ExecutionScreen()),
+      GoRoute(path:'/week-settings',builder:(_,s)=>const WeekSettings()),
+      GoRoute(path:'/focus',builder:(_,s)=>FocusScreen(s.uri.queryParameters['key']??'')),
+      GoRoute(path:'/backup',builder:(_,s)=>const BackupScreen()),
       GoRoute(path:'/goals',builder:(_,state)=>const GoalsScreen()),
       GoRoute(path:'/goals/:id',builder:(_,state)=>GoalsScreen(id:state.pathParameters['id'])),
       GoRoute(path:'/plan/:day',builder:(_,state)=>PlanScreen(

@@ -32,7 +32,7 @@ class ProductivityDayScore {
   final double rawNetScore;
   final List<ProductivityContribution> contributions;
   final List<ProductivityContribution> penalties;
-  double get remaining => (target-rawNetScore).clamp(0,double.infinity).toDouble();
+  double get remaining => target<=0?0:(target-rawNetScore).clamp(0,double.infinity).toDouble();
   double get deficit => (-rawNetScore).clamp(0,double.infinity).toDouble();
   double get targetProgress => target <= 0 ? 0 : (netScore / target).clamp(0, 1).toDouble();
 }
