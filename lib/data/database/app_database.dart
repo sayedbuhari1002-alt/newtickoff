@@ -21,12 +21,14 @@ import 'upgrade_backup.dart';
 /// * 13 - dated habit rules, daily score revisions, successor links and queued reminders.
 /// * 14 - retry receipts for non-idempotent commands.
 ///
+/// * 15 - goals, estimates, plan revisions, outcomes and weekly reviews.
+///
 /// To change the schema, bump [version], add a step to [_migrations] that
 /// upgrades from the previous version, and keep [_createV1] untouched.
 class AppDatabase {
   AppDatabase._();
 
-  static const int version = 14;
+  static const int version = 15;
   static const String fileName = 'tickoff.db';
 
   /// Opens (creating if needed) the database. Pass [path] to use another file
@@ -56,6 +58,7 @@ class AppDatabase {
         if (newVersion >= 12) await _migrateV12(db);
         if (newVersion >= 13) await _migrateV13(db);
         if (newVersion >= 14) await _migrateV14(db);
+        if (newVersion >= 15) await _migrateV15(db);
       },
       onUpgrade: (Database db, int oldVersion, int newVersion) async {
         for (int v = oldVersion; v < newVersion; v++) {
@@ -82,7 +85,77 @@ class AppDatabase {
         11: _migrateV12,
         12: _migrateV13,
         13: _migrateV14,
+        14: _migrateV15,
       };
+
+  static Future<void> _migrateV15(Database db) async {
+    final batch = db.batch();
+    batch.execute('''CREATE TABLE IF NOT EXISTS goals (
+  id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL CHECK(length(trim(title))>0),
+  due_day TEXT, archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1)),
+  version INTEGER NOT NULL CHECK(version>0)
+)''');
+    batch.execute('''CREATE TABLE IF NOT EXISTS milestones (
+  id TEXT PRIMARY KEY NOT NULL, goal_id TEXT NOT NULL REFERENCES goals(id),
+  label TEXT NOT NULL CHECK(length(trim(label))>0),
+  weight INTEGER NOT NULL CHECK(typeof(weight)='integer' AND weight BETWEEN 1 AND 100),
+  completed_utc TEXT, position INTEGER NOT NULL CHECK(position>=0)
+)''');
+    batch.execute('''CREATE INDEX IF NOT EXISTS goal_steps ON milestones(goal_id,position)''');
+    batch.execute('''CREATE TABLE IF NOT EXISTS work_profiles (
+  task_id TEXT UNIQUE REFERENCES tasks(id) ON DELETE CASCADE,
+  habit_id TEXT UNIQUE REFERENCES habits(id) ON DELETE CASCADE,
+  goal_id TEXT REFERENCES goals(id) ON DELETE SET NULL,
+  minutes INTEGER CHECK(minutes IS NULL OR (typeof(minutes)='integer' AND minutes BETWEEN 1 AND 1440)),
+  version INTEGER NOT NULL CHECK(version>0),
+  CHECK((task_id IS NULL) <> (habit_id IS NULL))
+)''');
+    batch.execute('''CREATE INDEX IF NOT EXISTS profiles_by_goal ON work_profiles(goal_id)''');
+    batch.execute('''CREATE TABLE IF NOT EXISTS plan_revisions (
+  day TEXT NOT NULL, rev INTEGER NOT NULL CHECK(rev>=1),
+  capacity INTEGER NOT NULL CHECK(typeof(capacity)='integer' AND capacity BETWEEN 1 AND 1440),
+  reserve INTEGER NOT NULL CHECK(typeof(reserve)='integer' AND reserve BETWEEN 0 AND capacity),
+  accepted_utc TEXT NOT NULL, zone TEXT NOT NULL, policy INTEGER NOT NULL,
+  PRIMARY KEY(day,rev)
+)''');
+    batch.execute('''CREATE TABLE IF NOT EXISTS plan_items (
+  day TEXT NOT NULL, rev INTEGER NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('habit','task')),
+  source_id TEXT NOT NULL, position INTEGER NOT NULL CHECK(position>=0),
+  minutes INTEGER NOT NULL CHECK(typeof(minutes)='integer' AND minutes BETWEEN 1 AND 1440),
+  source_revision TEXT NOT NULL, finish_json TEXT NOT NULL,
+  PRIMARY KEY(day,rev,kind,source_id), UNIQUE(day,rev,position),
+  FOREIGN KEY(day,rev) REFERENCES plan_revisions(day,rev)
+)''');
+    batch.execute('''CREATE INDEX IF NOT EXISTS plan_history ON plan_items(kind,source_id,day)''');
+    batch.execute('''CREATE TRIGGER IF NOT EXISTS plan_capacity BEFORE INSERT ON plan_items
+WHEN NEW.minutes + (SELECT coalesce(sum(minutes),0) FROM plan_items WHERE day=NEW.day AND rev=NEW.rev)
+ > (SELECT capacity-reserve FROM plan_revisions WHERE day=NEW.day AND rev=NEW.rev)
+BEGIN SELECT RAISE(ABORT,'insufficient capacity'); END''');
+    batch.execute('''CREATE TABLE IF NOT EXISTS plan_results (
+  day TEXT NOT NULL, rev INTEGER NOT NULL, kind TEXT NOT NULL, source_id TEXT NOT NULL,
+  seq INTEGER NOT NULL CHECK(seq>0), result TEXT NOT NULL
+    CHECK(result IN ('open','met','missed','removed','removed_met','unknown')),
+  as_of_utc TEXT NOT NULL,
+  PRIMARY KEY(day,rev,kind,source_id,seq),
+  FOREIGN KEY(day,rev,kind,source_id) REFERENCES plan_items(day,rev,kind,source_id)
+)''');
+    batch.execute('''CREATE TABLE IF NOT EXISTS weekly_reviews (
+  monday TEXT NOT NULL, rev INTEGER NOT NULL CHECK(rev>0),
+  saved_utc TEXT NOT NULL, zone TEXT NOT NULL, summary_json TEXT NOT NULL,
+  evidence_hash TEXT NOT NULL, reflection TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY(monday,rev)
+)''');
+    batch.execute('''CREATE TRIGGER IF NOT EXISTS plan_revisions_no_UPDATE BEFORE UPDATE ON plan_revisions BEGIN SELECT RAISE(ABORT,'append only'); END''');
+    batch.execute('''CREATE TRIGGER IF NOT EXISTS plan_revisions_no_DELETE BEFORE DELETE ON plan_revisions BEGIN SELECT RAISE(ABORT,'append only'); END''');
+    batch.execute('''CREATE TRIGGER IF NOT EXISTS plan_items_no_UPDATE BEFORE UPDATE ON plan_items BEGIN SELECT RAISE(ABORT,'append only'); END''');
+    batch.execute('''CREATE TRIGGER IF NOT EXISTS plan_items_no_DELETE BEFORE DELETE ON plan_items BEGIN SELECT RAISE(ABORT,'append only'); END''');
+    batch.execute('''CREATE TRIGGER IF NOT EXISTS plan_results_no_UPDATE BEFORE UPDATE ON plan_results BEGIN SELECT RAISE(ABORT,'append only'); END''');
+    batch.execute('''CREATE TRIGGER IF NOT EXISTS plan_results_no_DELETE BEFORE DELETE ON plan_results BEGIN SELECT RAISE(ABORT,'append only'); END''');
+    batch.execute('''CREATE TRIGGER IF NOT EXISTS weekly_reviews_no_UPDATE BEFORE UPDATE ON weekly_reviews BEGIN SELECT RAISE(ABORT,'append only'); END''');
+    batch.execute('''CREATE TRIGGER IF NOT EXISTS weekly_reviews_no_DELETE BEFORE DELETE ON weekly_reviews BEGIN SELECT RAISE(ABORT,'append only'); END''');
+    batch.execute('''CREATE TABLE IF NOT EXISTS goal_history(day TEXT NOT NULL, goal_id TEXT NOT NULL, snapshot TEXT NOT NULL, PRIMARY KEY(goal_id,day))''');
+    await batch.commit(noResult: true);
+  }
 
   static Future<void> _migrateV14(Database db) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS command_receipts (

@@ -17,6 +17,7 @@ import '../../state/app_settings.dart';
 import '../../state/app_state.dart';
 import '../tasks/task_card.dart';
 import 'day_actions.dart';
+import '../planning/planning_screens.dart';
 import 'dashboard_providers.dart';
 
 /// Overview of the selected day: task and habit progress are kept independent.
@@ -56,6 +57,11 @@ class DashboardScreen extends ConsumerWidget {
                         Text('Your day, at a glance', style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
                       ],
                     ),
+                  ),
+                  IconButton(
+                    tooltip: 'Daily plan',
+                    icon:const Icon(Icons.event_note_outlined),
+                    onPressed:()=>context.push('/plan/${dateKey(today)}'),
                   ),
                   IconButton(
                     tooltip: 'Analytics',
@@ -200,6 +206,8 @@ class _OverviewBody extends ConsumerWidget {
                 'tasks' => _tasksSection(context, ref, dayTasks, today),
                 'habits' => _habitsSection(context, ref, data, habits, dueHabits, selected),
                 'insights' => _insightsSection(context),
+                'plan'=>PlanCard(selected),
+                'next'=> isSameDay(selected,today) && data.settings['plan.enabled']=='true'?const NextCard():const SizedBox.shrink(),
                 _ => const SizedBox.shrink(),
               },
             ),

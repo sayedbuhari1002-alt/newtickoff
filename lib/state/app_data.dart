@@ -1,9 +1,11 @@
 import '../domain/models/models.dart';
+import '../domain/models/planning.dart';
 
 /// Everything loaded from the database, held in memory (a personal habit
 /// tracker has at most a few thousand records, so this is fast and simple).
 class AppData {
   const AppData({
+    this.catalog=const Catalog(),
     this.recorded=const {},
     this.versions=const {},
     this.habits = const <Habit>[],
@@ -27,7 +29,8 @@ class AppData {
     this.settings = const <String, String>{},
   });
 
-  /// All habits including archived ones.
+  /// Goal and estimate metadata. Plan history is queried separately.
+  final Catalog catalog;
   final Map<String,String> recorded;
   final Map<String,Map<String,Habit>> versions;
   final List<Habit> habits;
@@ -249,6 +252,7 @@ class AppData {
   }
 
   AppData copyWith({
+    Catalog? catalog,
     Map<String,String>? recorded,
     Map<String,Map<String,Habit>>? versions,
     List<Habit>? habits,
@@ -272,6 +276,7 @@ class AppData {
     Map<String, String>? settings,
   }) {
     return AppData(
+      catalog:catalog??this.catalog,
       recorded:recorded ?? this.recorded,
       versions:versions ?? this.versions,
       habits: habits ?? this.habits,

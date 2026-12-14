@@ -69,6 +69,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
                       ),
                     ),
                     if (_mode == _NotesMode.daily) ...<Widget>[
+                      IconButton(tooltip:'Weekly review',icon:const Icon(Icons.date_range),onPressed:()=>context.push('/review/${dateKey(addDays(_selectedDate,1-_selectedDate.weekday))}')),
                       IconButton(tooltip: 'Notes Library', icon: const Icon(Icons.library_books_outlined), onPressed: () => context.push(AppRoutes.noteLibrary)),
                       IconButton(
                         tooltip: 'Add daily note',

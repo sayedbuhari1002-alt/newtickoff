@@ -6,9 +6,12 @@ import 'package:sqflite/sqflite.dart';
 import '../../domain/models/models.dart';
 import '../../core/utils/date_utils.dart';
 import 'app_repository.dart';
+import 'planning_store.dart';
 
 /// SQLite-backed [AppRepository].
-class SqliteAppRepository implements AppRepository, CommandStore {
+class SqliteAppRepository implements AppRepository, CommandStore, PlanningAccess {
+  @override
+  PlanningStore get planning => PlanningStore(_db);
   SqliteAppRepository(this._db);
 
 

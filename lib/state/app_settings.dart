@@ -16,6 +16,8 @@ const List<String> dashboardSectionIds = <String>[
   'tasks',
   'habits',
   'insights',
+  'plan',
+  'next',
 ];
 
 const Map<String, String> dashboardSectionLabels = <String, String>{
@@ -23,6 +25,8 @@ const Map<String, String> dashboardSectionLabels = <String, String>{
   'tasks': "Today's Tasks",
   'habits': 'Habits Due',
   'insights': 'Insights',
+  'plan':'Daily plan',
+  'next':'Do next',
 };
 
 List<String> dashboardSectionOrder(Map<String, String> settings) {

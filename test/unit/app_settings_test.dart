@@ -12,7 +12,7 @@ void main() {
       final List<String> order = dashboardSectionOrder(<String, String>{
         AppSettingKeys.dashboardOrder: '["tasks","tasks","unknown","insights"]',
       });
-      expect(order, <String>['tasks', 'insights', 'progress', 'habits']);
+      expect(order, <String>['tasks', 'insights', 'progress', 'habits', 'plan', 'next']);
     });
 
     test('parses hidden Dashboard sections and ignores unknown section IDs', () {

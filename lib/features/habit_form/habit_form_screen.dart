@@ -1,3 +1,4 @@
+import '../planning/planning_screens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -27,6 +28,7 @@ class HabitFormScreen extends ConsumerStatefulWidget {
 }
 
 class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
+  final _profile = ProfileDraft();
   final TextEditingController _title = TextEditingController();
   final TextEditingController _description = TextEditingController();
   final TextEditingController _goal = TextEditingController();
@@ -57,6 +59,7 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
 
   @override
   void dispose() {
+    _profile.minutes.dispose();
     _title.dispose();
     _description.dispose();
     _goal.dispose();
@@ -107,6 +110,10 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
 
   Future<void> _save(AppData data) async {
     if (_saving) return;
+    if (_type==HabitType.build && !_profile.valid) {
+      showMessage(context,'Enter 1–1440 minutes or leave the estimate blank.');
+      return;
+    }
     final String title = _title.text.trim();
     if (title.isEmpty) {
       setState(() => _titleError = 'Please enter a habit title.');
@@ -189,7 +196,7 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
     setState(() => _saving = true);
     final bool ok = await guarded(
       context,
-      () => ref.read(appDataProvider.notifier).saveHabit(habit),
+      () => ref.read(appDataProvider.notifier).saveHabit(habit,profile:_profile.change),
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -216,6 +223,7 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
       );
     }
     if (!_initialized) _initialize(data);
+    _profile.load(data.catalog.profile('habit/${widget.habitId}'));
     if (widget.habitId != null && _editing == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Edit Habit')),
@@ -372,6 +380,7 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
             ),
           ),
           const SizedBox(height: AppDimens.gap),
+          PlanningFields(_profile,data.catalog,showTime:!quit),
           SwitchRow(
             label: 'Show Streaks on Timeline',
             value: _showStreaks,

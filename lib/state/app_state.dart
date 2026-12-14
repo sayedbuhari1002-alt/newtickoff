@@ -14,10 +14,14 @@ import '../domain/logic/achievements.dart';
 import '../domain/logic/habit_engine.dart';
 import '../domain/logic/productivity_engine.dart';
 import '../domain/models/models.dart';
+import '../domain/models/planning.dart';
+import '../domain/logic/planning_engine.dart';
+import '../data/repositories/planning_store.dart';
 import 'app_data.dart';
 import 'app_settings.dart';
 import 'score_book.dart';
 part 'feature_queries.dart';
+part 'planning_commands.dart';
 part 'corrections.dart';
 part 'habit_commands.dart';
 part 'task_commands.dart';
@@ -200,6 +204,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     }
 
     AppData data = AppData(
+      catalog:await _planning(repo)?.catalog()??const Catalog(),
       recorded:repo is CommandStore ? await (repo as CommandStore).recordedDays('0001-01-01',dateKey(ref.read(todayProvider))) : const {},
       versions:versions,
       habits: habits,
@@ -276,6 +281,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
           captured.minute,captured.second,captured.millisecond,captured.microsecond));
       final result=await action(tx);
       await tx.updateSummaries(before,name);
+      await tx.syncPlan(before);
       if(db is CommandStore){
         final commands=db as CommandStore;
         for(final key in tx.effects.keys){
@@ -417,7 +423,45 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     }, date: date, review: review);
   }
 
-  Future<void> saveHabit(Habit habit) => _submit('saveHabit',(tx)=>tx.saveHabit(habit));
+  Future<void> saveHabit(Habit habit,{Profile? profile})=>_submit('saveHabit',(tx)async{
+    await tx.saveHabit(habit);
+    await tx.editProfile('habit/${habit.id}',profile);
+  });
+
+  Future<void> saveGoal(Goal goal)=>_submit('saveGoal',(tx)async{
+    await tx.store.saveGoal(goal,dateKey(tx._today));
+    await tx.refreshCatalog();
+  });
+
+  Future<void> savePlan(DateTime day,AppData snapshot,int rev,int capacity,int reserve,List<Work> items,String actionId)=>
+    _once('acceptPlan',actionId,[dateKey(day),rev,capacity,reserve,for(final w in items)[w.key,w.minutes,w.stamp,w.finish]],(tx)async{
+      if(!isSameDay(tx._today,day)||!identical(snapshot,tx._current)){
+        throw StateError('Day or work changed. Refresh the draft before saving.');
+      }
+      if(!validMinutes(capacity)||reserve<0||reserve>capacity||(rev==0&&items.isEmpty)||
+          items.any((w)=>!validMinutes(w.minutes))||items.fold<int>(0,(n,w)=>n+w.minutes!)>capacity-reserve){
+        throw ArgumentError('Check capacity, reserve and estimates.');
+      }
+      final pool={for(final w in workPool(tx._current,day))w.key:w};
+      final resolved=<Work>[];
+      for(final item in items){
+        final live=pool.remove(item.key);
+        if(live==null)throw StateError('This work is unavailable or already included.');
+        resolved.add(live.withMinutes(item.minutes));
+      }
+      await tx.store.accept(dateKey(day),rev,capacity,reserve,resolved);
+      await tx.saveSetting('plan.enabled','true');
+      await tx.refreshCatalog();
+    });
+
+  Future<void> saveReview(DateTime monday,WeekReport report,String reflection,String actionId)=>
+    _once('saveReview',actionId,[dateKey(monday),report.saved.length,report.hash,reflection],(tx)async{
+      if(monday.weekday!=1||!addDays(monday,6).isBefore(tx._today))throw StateError('Only complete weeks can be saved.');
+      final current=await _week(tx.store,tx._current,monday,tx._today);
+      if(current.hash!=report.hash||current.saved.length!=report.saved.length)throw StateError('Review changed. Refresh first.');
+      await tx.store.saveReview(dateKey(monday),report.saved.length,report.encoded,report.hash,reflection);
+      await tx.refreshCatalog();
+    });
   Future<void> setArchived(String habitId, bool archived) => _submit('setArchived',(tx)=>tx.setArchived(habitId,archived));
   Future<void> deleteHabit(String habitId) => _submit('deleteHabit',(tx)=>tx.deleteHabit(habitId));
   Future<void> toggleTick(Habit habit, DateTime date, {String? actionId, ReviewChanges? review}) =>
@@ -434,7 +478,10 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       _once('toggleChecklistItem', actionId, [habit.id, dateKey(date), itemId], (tx) => tx.toggleChecklistItem(habit,date,itemId), date: date, review: review);
   Future<void> saveCategory(HabitCategory category) => _submit('saveCategory',(tx)=>tx.saveCategory(category));
   Future<void> deleteCategory(String categoryId) => _submit('deleteCategory',(tx)=>tx.deleteCategory(categoryId));
-  Future<void> saveTask(Task task,{DateTime? expectedVersion}) => _submit('saveTask',(tx)=>tx.saveTask(task,expectedVersion:expectedVersion));
+  Future<void> saveTask(Task task,{DateTime? expectedVersion,Profile? profile}) => _submit('saveTask',(tx)async{
+    await tx.saveTask(task,expectedVersion:expectedVersion);
+    await tx.editProfile('task/${task.id}',profile);
+  });
   Future<void> setTaskCompleted(String taskId, bool completed, {String? actionId}) =>
       _once('setTaskCompleted', actionId, [taskId, completed], (tx) => tx.setTaskCompleted(taskId,completed));
   Future<void> setTaskPaused(String taskId, bool paused) => _submit('setTaskPaused',(tx)=>tx.setTaskPaused(taskId,paused));

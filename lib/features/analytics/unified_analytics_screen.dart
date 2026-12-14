@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../core/utils/date_utils.dart';
+import '../../domain/logic/planning_engine.dart';
+import '../../state/app_state.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../tasks/task_analytics_screen.dart';
@@ -16,6 +21,10 @@ class UnifiedAnalyticsScreen extends StatelessWidget {
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Analytics'),
+            actions:[Consumer(builder:(context,ref,_){
+              final monday=mondayOf(ref.watch(todayProvider));
+              return IconButton(tooltip:'Weekly review',icon:const Icon(Icons.date_range),onPressed:()=>context.push('/review/${dateKey(monday)}'));
+            })],
             bottom: TabBar(
               isScrollable: false,
               indicatorColor: AppColors.gold,

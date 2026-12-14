@@ -489,11 +489,14 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
     final List<AppUsageDailyTotal> dayUsageTotals = data.appUsageDailyTotals.where((AppUsageDailyTotal total) => total.dateKey == selectedDateKey).toList()
       ..sort((AppUsageDailyTotal a, AppUsageDailyTotal b) => b.displayMillis.compareTo(a.displayMillis));
     final todayScore=book.read(today);
+    final activePlan=ref.watch(planDayProvider(_dateKey(today))).valueOrNull;
+    final next=ref.watch(nextWorkProvider);
+    final reserved=<String>{if(activePlan!=null)for(final item in activePlan.active)item.key,if(next!=null)next.key};
     final List<RecommendedTask> suggestedTasks = engine.recommendTasks(
       tasks: data.tasks,
       date: today,
       remainingTarget: todayScore.remaining,
-    );
+    ).where((r)=>!reserved.contains('task/${r.task.id}')).toList();
     return ListView(
       padding: const EdgeInsets.fromLTRB(AppDimens.pagePadding, 4, AppDimens.pagePadding, 32),
       children: <Widget>[

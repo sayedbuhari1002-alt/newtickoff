@@ -23,6 +23,8 @@ class _RearrangeScreenState extends ConsumerState<RearrangeScreen> {
     'tasks': Icons.task_alt_rounded,
     'habits': Icons.repeat_rounded,
     'insights': Icons.insights_rounded,
+    'plan':Icons.event_note_outlined,
+    'next':Icons.play_circle_outline,
   };
 
   Future<void> _saveOrder(List<String> order) async {

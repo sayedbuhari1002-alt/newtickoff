@@ -260,6 +260,7 @@ extension _TaskCommands on _Change {
       createdAt: now, updatedAt: now,
     );
     await _repo.upsertTask(next);
+    await inheritProfile(completed.id,next.id,repeat:true);
     _effect("task",next.id);
     final AppData data = _current;
     _current = (data.copyWith(tasks: <Task>[...data.tasks, next]));
@@ -343,6 +344,7 @@ extension _TaskCommands on _Change {
     final bool originalIsGroup = data.isGroupTask(original);
     final Task copy = freshCopy(original, group: originalIsGroup);
     await _repo.upsertTask(copy);
+    await inheritProfile(original.id,copy.id);
     _effect("task",copy.id);
     AppData latest = _current;
     _current = (latest.copyWith(tasks: <Task>[...latest.tasks, copy]));
@@ -355,6 +357,7 @@ extension _TaskCommands on _Change {
       for (final Task child in data.childrenForTask(original.id)) {
         final Task childCopy = freshCopy(child, parentId: copy.id);
         await _repo.upsertTask(childCopy);
+        await inheritProfile(child.id,childCopy.id);
         _effect("task",childCopy.id);
         latest = _current;
         _current = (latest.copyWith(tasks: <Task>[...latest.tasks, childCopy]));

@@ -1,3 +1,4 @@
+import '../planning/planning_screens.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -29,6 +30,7 @@ class TaskFormScreen extends ConsumerStatefulWidget {
 
 class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final _profile = ProfileDraft();
   final TextEditingController _title = TextEditingController();
   final TextEditingController _description = TextEditingController();
   String? _selectedCategoryId;
@@ -57,6 +59,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
 
   @override
   void dispose() {
+    _profile.minutes.dispose();
     _title.dispose();
     _description.dispose();
     _notes.dispose();
@@ -445,6 +448,10 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    if(!_profile.valid){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter 1–1440 minutes or leave the estimate blank.')));
+      return;
+    }
     setState(() => _saving = true);
     final DateTime now = DateTime.now();
     final AppData? data = ref.read(appDataProvider).valueOrNull;
@@ -482,7 +489,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     );
     try {
       if(widget.taskId!=null && old==null) throw StateError('This task has been deleted.');
-      await ref.read(appDataProvider.notifier).saveTask(task,expectedVersion:_editingVersion);
+      await ref.read(appDataProvider.notifier).saveTask(task,expectedVersion:_editingVersion,profile:_profile.change);
       await _cleanupUnusedSessionAttachments(<String>{...task.photoPaths, ...task.audioPaths});
       _savedSuccessfully = true;
       _sessionAddedPaths.clear();
@@ -512,6 +519,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
   Widget build(BuildContext context) {
     final AppData? data = ref.watch(taskQueryProvider).valueOrNull;
     final Task? existing = widget.taskId == null ? null : data?.taskById(widget.taskId!);
+    if(data!=null)_profile.load(data.catalog.profile('task/${widget.taskId}'));
     if (!_initialised) {
       if (existing != null) {
         _fill(existing);
@@ -677,6 +685,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                 for (final String path in _audioPaths) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.audio_file_outlined), title: Text(path_util.basename(path), maxLines: 1, overflow: TextOverflow.ellipsis), trailing: IconButton(tooltip: 'Remove audio', onPressed: () => _removeAttachment(path), icon: const Icon(Icons.close_rounded))),
               ],
               const SizedBox(height: 18),
+              if(data!=null)PlanningFields(_profile,data.catalog,showTime:existing?.isGroup!=true),
               OutlinedButton.icon(onPressed: _saving ? null : _saveAsTemplate, icon: const Icon(Icons.bookmark_add_outlined), label: const Text('Save these settings as a template')),
               const SizedBox(height: 12),
               FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Saving…' : widget.taskId == null ? 'Create Task' : 'Save Changes')),

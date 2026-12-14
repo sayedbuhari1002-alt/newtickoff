@@ -7,6 +7,7 @@ import '../../domain/models/models.dart';
 import '../../features/analytics/analytics_screen.dart';
 import '../../features/analytics/unified_analytics_screen.dart';
 import '../../features/dashboard/dashboard_screen.dart';
+import '../../features/planning/planning_screens.dart';
 import '../../features/dashboard/habits_screen.dart';
 import '../../features/habit_detail/habit_detail_screen.dart';
 import '../../features/habit_form/habit_form_screen.dart';
@@ -68,6 +69,13 @@ GoRouter buildRouter({String initialLocation = AppRoutes.dashboard}) {
           ]),
         ],
       ),
+      GoRoute(path:'/goals',builder:(_,state)=>const GoalsScreen()),
+      GoRoute(path:'/goals/:id',builder:(_,state)=>GoalsScreen(id:state.pathParameters['id'])),
+      GoRoute(path:'/plan/:day',builder:(_,state)=>PlanScreen(
+        parseDateKey(state.pathParameters['day']!)??dateOnly(DateTime.now()),
+        invite:state.uri.queryParametersAll['invite']??const [])),
+      GoRoute(path:'/review/:monday',builder:(_,state)=>ReviewScreen(
+        parseDateKey(state.pathParameters['monday']!)??dateOnly(DateTime.now()))),
       GoRoute(path: AppRoutes.taskNew, builder: (BuildContext c, GoRouterState s) => TaskFormScreen(initialTemplate: s.extra is TaskTemplate ? s.extra as TaskTemplate : null)),
       GoRoute(path: AppRoutes.taskTemplates, builder: (BuildContext c, GoRouterState s) => const TaskTemplatesScreen()),
       GoRoute(path: AppRoutes.subtaskEditor, builder: (BuildContext c, GoRouterState s) => SubtaskEditorScreen(

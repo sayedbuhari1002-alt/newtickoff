@@ -172,6 +172,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
             }), icon: const Icon(Icons.select_all_rounded)),
             IconButton(tooltip: 'Cancel selection', onPressed: _clearSelection, icon: const Icon(Icons.close_rounded)),
           ] else ...<Widget>[
+            IconButton(tooltip:'Goals',onPressed:()=>context.push('/goals'),icon:const Icon(Icons.flag_outlined)),
             IconButton(tooltip: 'Task templates', onPressed: () => context.push(AppRoutes.taskTemplates), icon: const Icon(Icons.bookmarks_outlined)),
             IconButton(tooltip: 'Analytics', onPressed: () => context.push(AppRoutes.analytics), icon: const Icon(Icons.analytics_outlined)),
             IconButton(tooltip: 'Add task', onPressed: () => context.push(AppRoutes.taskNew), icon: const Icon(Icons.add_circle_outline_rounded)),
