@@ -27,6 +27,8 @@ void main() {
       );
 
     await pumpApp(tester, repo: repo);
+    await tester.tap(find.text('Plan').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Tasks').last);
     await tester.pumpAndSettle();
 
@@ -52,6 +54,8 @@ void main() {
       );
 
     await pumpApp(tester, repo: repo);
+    await tester.tap(find.text('Plan').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Tasks').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Drink Water'));
@@ -79,6 +83,8 @@ void main() {
       );
 
     await pumpApp(tester, repo: repo);
+    await tester.tap(find.text('Plan').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Tasks').last);
     await tester.pumpAndSettle();
 

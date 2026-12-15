@@ -12,6 +12,12 @@ class AppRoutes {
   static const String tasks = '/tasks';
   static const String notes = '/notes';
 
+  static const planHome='/schedule';
+  static const progress='/progress';
+  static String day(DateTime date)=>'/day/${dateKey(date)}';
+  static String breakdown(DateTime date)=>'/score/${dateKey(date)}';
+  static String moneyFor(DateTime date)=>'/finances/${dateKey(date)}';
+
   // Habits (full-screen, no bottom bar)
   static const String habitNew = '/habit/new';
   static String habitDetail(

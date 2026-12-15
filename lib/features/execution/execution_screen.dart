@@ -8,6 +8,7 @@ import '../../core/utils/date_utils.dart';
 import '../../domain/logic/execution.dart';
 import '../../domain/logic/planning_engine.dart';
 import '../../domain/logic/week_rules.dart';
+import '../../domain/models/models.dart' show TaskType;
 import '../../state/app_data.dart';
 import '../../state/app_state.dart';
 
@@ -60,6 +61,7 @@ class _FocusState extends ConsumerState<FocusScreen>{
     if(d==null)return const Scaffold(body:Center(child:CircularProgressIndicator()));
     final active=activeRun(d);
     final key=active?.key??widget.source;
+    final task=key.startsWith('task/')?d.taskById(key.substring(5)):null;
     final writer=ref.read(appDataProvider.notifier);
     final now=DateTime.now().millisecondsSinceEpoch;
     if(limit==null){
@@ -99,6 +101,8 @@ class _FocusState extends ConsumerState<FocusScreen>{
         Text('Estimate · ${active.estimate} min     Actual · ${_clock(elapsed)}'),
         if(!active.ended(now))OutlinedButton(onPressed:busy?null:()=>execute(()=>writer.controlFocus(active,active.started==null?'resume':'pause')),
           child:Text(active.started==null?'Resume':'Pause')),
+        if(task!=null&&!task.isCompleted&&!task.isPaused&&task.taskType==TaskType.standard&&!d.isGroupTask(task)&&task.subtasks.isEmpty)
+          FilledButton(onPressed:busy?null:()=>execute(()=>writer.controlFocus(active,'complete'),leave:true),child:const Text('Save and complete task')),
         FilledButton(onPressed:busy?null:()=>execute(()=>writer.controlFocus(active,'finish'),leave:true),child:const Text('Save as finished effort')),
         TextButton(onPressed:busy?null:()=>execute(()=>writer.controlFocus(active,'partial'),leave:true),child:const Text('Save partial session')),
         TextButton(onPressed:busy?null:()async{
@@ -108,7 +112,7 @@ class _FocusState extends ConsumerState<FocusScreen>{
           if(ok==true&&mounted)await execute(()=>writer.controlFocus(active,'discard'),leave:true);
         },child:const Text('Discard')),
       ],
-      const Text('Use finished effort for a full estimate comparison. Partial sessions only count towards focus time. Mark completion on the original task or habit. Timers stop counting at the countdown limit without a background alarm.'),
+      const Text('Use finished effort for a full estimate comparison. Partial sessions only count towards focus time. Use the original item for habits, groups and detailed progress. Timers stop counting at the countdown limit without a background alarm.'),
     ]));
   }
 }

@@ -34,11 +34,13 @@ import '../../features/tasks/task_form_screen.dart';
 import '../../features/tasks/task_list_screen.dart';
 import '../../features/tasks/task_templates_screen.dart';
 import '../../shared/widgets/widgets.dart';
+import '../../features/results/results.dart';
+import '../../features/results/records.dart';
 import 'routes.dart';
 
 final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) => buildRouter());
 
-/// The five primary destinations share a navigation shell. Forms, detail pages
+/// The primary destinations and legacy deep links share a navigation shell. Forms, detail pages
 /// and analytics remain full-screen so task and habit workflows are not nested
 /// inside a small modal.
 GoRouter buildRouter({String initialLocation = AppRoutes.dashboard}) {
@@ -69,8 +71,20 @@ GoRouter buildRouter({String initialLocation = AppRoutes.dashboard}) {
           StatefulShellBranch(routes: <RouteBase>[
             GoRoute(path: AppRoutes.notes, builder: (BuildContext c, GoRouterState s) => const NotesScreen()),
           ]),
+          StatefulShellBranch(routes:[GoRoute(path:AppRoutes.planHome,builder:(_,s)=>const ResultsPage('Plan'))]),
+          StatefulShellBranch(routes:[GoRoute(path:AppRoutes.progress,builder:(_,s)=>const ResultsPage('Progress'))]),
         ],
       ),
+      for(final entry in const {
+        '/menu':'Menu','/day':'Daily history','/day/:day':'Daily history',
+        '/score/:day':'Score breakdown','/scores':'Score history',
+        '/compare':'Compare habits','/task-history':'Task history',
+        '/journal':'Notes & journal','/finances':'Finances','/finances/:day':'Finances',
+        '/achievements':'Achievements',
+      }.entries)
+        GoRoute(path:entry.key,builder:(_,s)=>ResultsPage(entry.value,date:parseDateKey(s.pathParameters['day']??''))),
+      GoRoute(path:'/task-result',builder:(_,s)=>ResultsPage('Task result',finish:s.extra is Finish?s.extra as Finish:null)),
+      GoRoute(path:'/productivity-day/:day',builder:(_,s)=>ProductivityScreen(initialDate:parseDateKey(s.pathParameters['day']!))),
       GoRoute(path:'/execution',builder:(_,s)=>const ExecutionScreen()),
       GoRoute(path:'/week-settings',builder:(_,s)=>const WeekSettings()),
       GoRoute(path:'/focus',builder:(_,s)=>FocusScreen(s.uri.queryParameters['key']??'',minutes:int.tryParse(s.uri.queryParameters['minutes']??''))),

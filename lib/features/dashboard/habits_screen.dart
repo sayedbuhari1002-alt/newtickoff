@@ -26,7 +26,9 @@ class HabitsScreen extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(bottom: false, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
         Padding(padding: const EdgeInsets.fromLTRB(AppDimens.pagePadding, 12, 10, 0), child: Row(children: <Widget>[
+          IconButton(tooltip:'Menu',onPressed:()=>context.push('/menu'),icon:const Icon(Icons.menu_rounded)),
           const Expanded(child: Text('Habits', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800))),
+          TextButton(onPressed:()=>context.push('/compare'),child:const Text('Compare')),
           IconButton(tooltip: 'Analytics', onPressed: () => context.push(AppRoutes.analytics), icon: const Icon(Icons.analytics_outlined)),
           IconButton(tooltip: 'Settings', onPressed: () => context.push(AppRoutes.settings), icon: const Icon(Icons.settings_outlined)),
         ])),

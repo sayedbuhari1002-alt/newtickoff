@@ -24,14 +24,14 @@ void main() {
   });
 
   testWidgets(
-    'More opens the Productivity branch',
+    'Progress opens the Productivity controls',
     (WidgetTester tester) async {
       await pumpApp(tester);
 
       expect(find.text('Activity'), findsNothing);
-      await tester.tap(find.text('More').last);
+      await tester.tap(find.text('Progress').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Productivity').last);
+      await tester.tap(find.text('Targets, usage and distractions'));
       await tester.pumpAndSettle();
 
       expect(find.text('Productivity'), findsWidgets);
@@ -63,9 +63,9 @@ void main() {
       );
 
     await pumpApp(tester, repo: repo);
-    await tester.tap(find.text('More').last);
+    await tester.tap(find.text('Progress').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Productivity').last);
+      await tester.tap(find.text('Targets, usage and distractions'));
     await tester.pumpAndSettle();
 
     expect(find.text('Suggested Next'), findsOneWidget);

@@ -13,7 +13,7 @@ Future<void> openSettingsItem(WidgetTester tester, String label) async {
 }
 
 Future<void> openNotes(WidgetTester tester) async {
-  await tester.tap(find.text('More').last);
+  await tester.tap(find.byTooltip('Menu'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Notes and expenses'));
   await tester.pumpAndSettle();

@@ -16,13 +16,14 @@ import '../../state/score_book.dart';
 import '../../state/app_state.dart';
 
 class ProductivityScreen extends ConsumerStatefulWidget {
-  const ProductivityScreen({super.key});
+  const ProductivityScreen({super.key,this.initialDate});
+  final DateTime? initialDate;
   @override
   ConsumerState<ProductivityScreen> createState() => _ProductivityScreenState();
 }
 
 class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with WidgetsBindingObserver {
-  DateTime _selectedDate = DateTime.now();
+  late DateTime _selectedDate;
   bool _syncingUsage = false;
   bool? _usagePermission;
   Map<String, String> _installedAppLabels = <String, String>{};
@@ -31,6 +32,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
   @override
   void initState() {
     super.initState();
+    _selectedDate=widget.initialDate??ref.read(todayProvider);
     WidgetsBinding.instance.addObserver(this);
     _loadUsagePermission();
     _loadInstalledAppLabels();
@@ -90,7 +92,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
     }).toList();
     return '$severity · ${limits.join(' · ')}';
   }
-  bool get _isToday => _dateKey(_selectedDate) == _dateKey(DateTime.now());
+  bool get _isToday => _dateKey(_selectedDate) == _dateKey(ref.read(todayProvider));
 
   Future<void> _chooseDate() async {
     final DateTime now = DateTime.now();
@@ -580,7 +582,7 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
       Text(_dateLabel(_selectedDate), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
       Text(_isToday ? 'Today' : 'Selected date', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
     ])))),
-    IconButton(onPressed: _dateKey(_selectedDate) == _dateKey(DateTime.now()) ? null : () => setState(() => _selectedDate = _selectedDate.add(const Duration(days: 1))), icon: const Icon(Icons.chevron_right_rounded)),
+    IconButton(onPressed: _dateKey(_selectedDate) == _dateKey(ref.read(todayProvider)) ? null : () => setState(() => _selectedDate = _selectedDate.add(const Duration(days: 1))), icon: const Icon(Icons.chevron_right_rounded)),
   ]);
 
   Widget _scoreCard(ProductivityDayScore score, AppData data) => Container(

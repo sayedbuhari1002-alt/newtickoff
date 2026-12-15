@@ -22,7 +22,7 @@ class Agenda extends ConsumerWidget {
     final selected=ordered.where((i)=>i.key==active?.key).firstOrNull??open;
     if(!today&&plan.rev==0)return const SizedBox.shrink();
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      if(!history&&goal!=null&&today)JourneyCard(goal,style),
+
       Row(children:[
         Expanded(child:Text('Schedule',style:style.heading(21))),
         if(plan.rev>0)Text(today?'$remaining min left':'Revision ${plan.rev}',style:TextStyle(color:AppColors.primaryAccent,fontWeight:FontWeight.w700)),
@@ -42,6 +42,7 @@ class Agenda extends ConsumerWidget {
           title:Text(plan.rev==0?'Plan today':'Replan today',style:const TextStyle(fontWeight:FontWeight.w700)),
           trailing:const Icon(Icons.chevron_right),
           onTap:()=>context.push('/plan/${dateKey(day)}')))),
+      if(!history&&goal!=null&&today)JourneyCard(goal,style),
       if(history)const Divider(height:26),
     ]);
   }
@@ -106,4 +107,74 @@ class _Block extends ConsumerWidget {
           ])))))),
     ]));
   }
+}
+
+/// The action always points at the saved timer or a real, eligible commitment.
+/// Unscheduled work gets an explicit planning prompt.
+class TodayAction extends ConsumerWidget {
+  const TodayAction(this.data,this.plan,{super.key});
+  final AppData data;
+  final PlanDay plan;
+  @override Widget build(BuildContext context,WidgetRef ref){
+    final end=ref.watch(todayProvider);
+    final timer=activeRun(data);
+    final pool=ref.watch(dayPoolProvider);
+    final eligible=pool.map((w)=>w.key).toSet();
+    final open=plan.active.where((c)=>c.outcome=='open'&&eligible.contains(c.key)).toList()
+      ..sort((a,b)=>(a.startMinute??1441).compareTo(b.startMinute??1441));
+    final next=open.firstOrNull;
+    final rest=data.targetForDate(end)==0;
+    final planPath='/plan/${dateKey(end)}';
+    final title=timer!=null?_label(data,timer.key):rest?'Take it easy':next!=null?_label(data,next.key):
+      plan.rev==0?'Plan your day':plan.active.any((e)=>!e.met)?'Review your plan':'Schedule complete';
+    final hint=timer!=null?(timer.started==null?'Paused':'In progress'):rest?'No target today':next!=null?
+      [if(next.startMinute!=null)clockLabel(next.startMinute!), '${next.minutes} min'].join(' · '):
+      plan.rev==0?'Choose your work and set a time budget.':'Review your work or plan the remaining time.';
+    final path=timer!=null?'/focus':rest?AppRoutes.noteNew(date:end):next==null?planPath:
+      Uri(path:'/focus',queryParameters:{'key':next.key,'minutes':'${next.minutes}'}).toString();
+    final action=timer!=null?'Open timer':rest?'Write a note':next!=null?'Start focus':plan.rev==0?'Plan today':'Review plan';
+    final base=Color.alphaBlend(AppColors.primaryAccent.withAlpha(72),const Color(0xff13162b));
+    return Padding(padding:const EdgeInsets.only(bottom:16),child:ClipRRect(borderRadius:BorderRadius.circular(24),
+      child:ColoredBox(color:base,child:CustomPaint(painter:_Landscape(base),child:Padding(
+        padding:const EdgeInsets.all(19),child:DefaultTextStyle.merge(style:const TextStyle(color:Colors.white),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(timer!=null?'FOCUS SESSION':rest?'REST DAY':next==null?'TODAY':'UP NEXT',
+              style:const TextStyle(fontSize:11,letterSpacing:1.6,fontWeight:FontWeight.w700)),
+            const SizedBox(height:9),
+            Padding(padding:const EdgeInsets.only(right:62),child:Text(title,maxLines:2,overflow:TextOverflow.ellipsis,
+              style:const TextStyle(fontWeight:FontWeight.bold,fontSize:23))),
+            const SizedBox(height:4),
+            Padding(padding:const EdgeInsets.only(right:56),child:Text(hint)),
+            const SizedBox(height:17),
+            Wrap(spacing:8,children:[
+              FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:Colors.white,foregroundColor:base),
+                onPressed:()=>context.push(path),icon:Icon(timer!=null?Icons.timer_outlined:next!=null&&!rest?Icons.play_arrow_rounded:Icons.edit_calendar),
+                label:Text(action)),
+              if(next!=null&&!rest&&timer==null)IconButton(tooltip:'Open item',onPressed:()=>context.push(_path(next.key,end)),
+                icon:const Icon(Icons.more_horiz,color:Colors.white)),
+            ]),
+          ])))))));
+  }
+}
+
+class _Landscape extends CustomPainter {
+  const _Landscape(this.base);
+  final Color base;
+  @override void paint(Canvas canvas,Size size){
+    final w=size.width,h=size.height;
+    final brush=Paint();
+    final center=Offset(w-50,47);
+    for(final r in [37.0,29.0,22.0]){
+      canvas.drawCircle(center,r,brush..color=Color.fromARGB(r==22?255:31,255,227,187));
+    }
+    for(var layer=0;layer<3;layer++){
+      final path=Path()..moveTo(0,h)..lineTo(w*.33,h);
+      for(final p in const [(.49,.77),(.6,.67),(.68,.76),(.8,.55),(.86,.65),(1.0,.45)]){
+        path.lineTo(w*p.$1,h*(p.$2+layer*.15)+(p.$1==.8?layer*8:0));
+      }
+      path..lineTo(w,h)..close();
+      canvas.drawPath(path,brush..color=Color.lerp(base,layer==0?Colors.white:Colors.black,layer==0?.25:layer*.35)!);
+    }
+  }
+  @override bool shouldRepaint(_Landscape old)=>base!=old.base;
 }

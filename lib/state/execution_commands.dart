@@ -17,9 +17,17 @@ extension ExecutionCommands on AppDataNotifier {
       return;
     }
     if(command!='discard'){
-      if(!['finish','partial'].contains(command))throw ArgumentError('Invalid timer command');
-      final done=r.pause(now,finished:command=='finish');
+      if(!['finish','partial','complete'].contains(command))throw ArgumentError('Invalid timer command');
+      final done=r.pause(now,finished:command!='partial');
       if(done.logged<1000)throw StateError('Record at least one second before saving.');
+      if(command=='complete'){
+        final task=r.key.startsWith('task/')?tx._current.taskById(r.key.substring(5)):null;
+        if(task==null||task.isCompleted||task.isPaused||task.taskType!=TaskType.standard||
+           tx._current.isGroupTask(task)||task.subtasks.isNotEmpty){
+          throw StateError('This task changed. Save the session separately.');
+        }
+        await tx.setTaskCompleted(task.id,true);
+      }
       await tx.saveSetting('$historyPrefix${r.id}',done.encode());
     }
     await tx.saveSetting(focusKey,'');

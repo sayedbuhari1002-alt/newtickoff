@@ -43,6 +43,7 @@ class DashboardScreen extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(AppDimens.pagePadding, 10, 10, 0),
               child: Row(
                 children: <Widget>[
+                  IconButton(tooltip:'Menu',onPressed:()=>context.push('/menu'),icon:const Icon(Icons.menu_rounded)),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -159,7 +160,11 @@ class _OverviewBody extends ConsumerWidget {
           _ReminderWarningBanner(status: reminderPermissions),
           const SizedBox(height: AppDimens.gap),
         ],
-        if(activeRun(data)!=null)ListTile(leading:const Icon(Icons.timer_outlined),title:Text(activeRun(data)!.started==null?'Focus paused':'Focus timer'),onTap:()=>context.push('/focus')),
+        if(isSameDay(selected,today)&&(!hidden.contains('plan')||activeRun(data)!=null))
+          TodayAction(data,visible)
+        else if(!isSameDay(selected,today))
+          ListTile(leading:const Icon(Icons.history),title:const Text('Daily history'),subtitle:Text(dayMonthLabel(selected)),
+            onTap:()=>context.push(AppRoutes.day(selected))),
         for (final String id in order)
           if (!hidden.contains(id))
             Padding(
