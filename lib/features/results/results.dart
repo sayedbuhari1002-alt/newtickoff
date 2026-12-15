@@ -26,14 +26,25 @@ String _stamp(DateTime d)=>'${dayMonthLabel(d)} ${d.year}';
 String _when(BuildContext c,DateTime d)=>'${_stamp(d)} · ${TimeOfDay.fromDateTime(d).format(c)}';
 String _label(AppData data,String key)=>key.startsWith('task/')?data.taskById(key.substring(5))?.title??'Removed task':data.habitById(key.split('/').last)?.title??'Removed habit';
 Widget _heading(String label)=>Padding(padding:const EdgeInsets.fromLTRB(2,19,2,9),child:Text(label,style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold)));
-Widget _card(List<Widget> children,{bool accent=false})=>Container(
-  decoration:BoxDecoration(color:accent?AppColors.accentDim:AppColors.surfaceRaised,borderRadius:BorderRadius.circular(20)),
-  margin:const EdgeInsets.symmetric(vertical:5),padding:const EdgeInsets.all(15),
-  child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:children));
+Widget _card(List<Widget> children,{bool accent=false,VoidCallback? onTap}) {
+  final content=Padding(padding:const EdgeInsets.all(15),
+    child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:children));
+  return Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Material(
+    color:accent?AppColors.accentDim:AppColors.surfaceRaised,
+    borderRadius:BorderRadius.circular(20),clipBehavior:Clip.antiAlias,
+    child:onTap==null?content:InkWell(onTap:onTap,child:content)));
+}
 Widget _tile(IconData icon,String title,VoidCallback press,[String? hint])=>ListTile(
   contentPadding:const EdgeInsets.symmetric(horizontal:4),leading:Icon(icon,color:AppColors.primaryAccent),
   title:Text(title),subtitle:hint==null?null:Text(hint),trailing:const Icon(Icons.chevron_right,size:19),onTap:press);
-Widget _route(BuildContext c,IconData i,String title,String path,[String? hint])=>_tile(i,title,()=>c.push(path),hint);
+Widget _route(BuildContext c,IconData i,String title,String path,[String? hint])=>_tile(i,title,(){
+  // Never push a second copy of the indexed navigation shell from a detail page.
+  if(const {AppRoutes.tasks,AppRoutes.notes,AppRoutes.productivity}.contains(path)){
+    c.go(path);
+  }else{
+    c.push(path);
+  }
+},hint);
 Widget _summary(String label,String value,String caption)=>_card([
   Text(label,style:TextStyle(color:AppColors.primaryAccent,fontWeight:FontWeight.w700)),
   Padding(padding:const EdgeInsets.symmetric(vertical:6),child:Text(value,style:const TextStyle(fontSize:27,fontWeight:FontWeight.bold))),
@@ -44,9 +55,7 @@ Widget _row(String title,String value)=>Padding(padding:const EdgeInsets.symmetr
 Widget _tabs(List<String> tabs,int active,ValueChanged<int> select)=>Wrap(spacing:6,children:[
   for(var i=0;i<tabs.length;i++)ChoiceChip(showCheckmark:false,label:Text(tabs[i]),selected:i==active,onSelected:(_)=>select(i))]);
 Widget _menu(BuildContext c)=>IconButton(tooltip:'Menu',onPressed:()=>c.push('/menu'),icon:const Icon(Icons.menu_rounded));
-Widget _score(BuildContext c,ProductivityDayScore score)=>InkWell(
-  borderRadius:BorderRadius.circular(20),onTap:()=>c.push(AppRoutes.breakdown(score.date)),
-  child:_card([Row(children:[
+Widget _score(BuildContext c,ProductivityDayScore score)=>_card([Row(children:[
     Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       const Text('Productivity',style:TextStyle(fontWeight:FontWeight.bold)),
       Text('${_number(score.netScore)}${score.target<=0?" pts":" / ${_number(score.target)}"}',style:const TextStyle(fontSize:26,fontWeight:FontWeight.bold)),
@@ -57,7 +66,7 @@ Widget _score(BuildContext c,ProductivityDayScore score)=>InkWell(
       Positioned.fill(child:CircularProgressIndicator(value:score.targetProgress,backgroundColor:AppColors.border,strokeWidth:7)),
       Text(score.target<=0?'Rest':'${(score.targetProgress*100).round()}%'),
     ])),
-  ]),const SizedBox(height:12),const Text('View score breakdown  ›')],accent:true));
+  ]),const SizedBox(height:12),const Text('View score breakdown  ›')],accent:true,onTap:()=>c.push(AppRoutes.breakdown(score.date)));
 
 /// One branch per primary tab. Secondary pages are pushed so Back preserves
 /// the caller's selected day, period, filters and scroll position.
@@ -148,7 +157,7 @@ class _ResultsState extends ConsumerState<ResultsPage> {
   List<Widget> plan(AppData data,DateTime end){
     final p=ref.watch(planDayProvider(dateKey(end)));
     return [
-      Row(children:[Expanded(child:Text(_stamp(end))),TextButton.icon(onPressed:()=>context.push(AppRoutes.tasks),icon:const Icon(Icons.checklist),label:const Text('Tasks'))]),
+      Row(children:[Expanded(child:Text(_stamp(end))),TextButton.icon(onPressed:()=>context.go(AppRoutes.tasks),icon:const Icon(Icons.checklist),label:const Text('Tasks'))]),
       DateStrip(today:end,selected:end,onSelected:(d)=>context.push(AppRoutes.day(d))),
       const SizedBox(height:12),
       p.when(loading:()=>const LinearProgressIndicator(),error:(e,_)=>Text('Could not load plan. $e'),data:(plan){
