@@ -82,6 +82,7 @@ extension _Archive on _ResultsState {
     final buckets=List.generate(length,(i)=>Ledger(perDay[i+1]??const []));
     final scale=buckets.fold<int>(0,(a,b)=>[a,b.spent,if(year)b.income].reduce((x,y)=>x>y?x:y));
     void move(DateTime d)=>change((){day=d;category=null;});
+    bool available(int n)=>!(year?DateTime(day.year,n):DateTime(day.year,day.month,n)).isAfter(end);
     void open(int n){
       if(year){change((){day=DateTime(day.year,n);filter=0;category=null;});}
       else{context.push(AppRoutes.day(DateTime(day.year,day.month,n)));}
@@ -105,15 +106,15 @@ extension _Archive on _ResultsState {
           SizedBox(height:112,child:Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
             for(var i=0;i<length;i++)Expanded(child:Tooltip(
               message:'${i+1} · ${_rupees(buckets[i].spent)} spent',
-              child:InkWell(onTap:()=>open(i+1),child:Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
-                if(year)Expanded(child:Container(height:3+105*buckets[i].income/(scale==0?1:scale),color:AppColors.secondaryAccent)),
-                Expanded(child:Container(height:3+105*buckets[i].spent/(scale==0?1:scale),margin:const EdgeInsets.symmetric(horizontal:1),color:AppColors.primaryAccent)),
-              ])))),
+              child:InkWell(onTap:available(i+1)?()=>open(i+1):null,child:SizedBox.expand(child:Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
+                if(year)Expanded(child:Container(height:buckets[i].income==0?0:3+105*buckets[i].income/(scale==0?1:scale),color:AppColors.secondaryAccent)),
+                Expanded(child:Container(height:buckets[i].spent==0?0:3+105*buckets[i].spent/(scale==0?1:scale),margin:const EdgeInsets.symmetric(horizontal:1),color:AppColors.primaryAccent)),
+              ]))))),
           ])),
           _row(year?'Jan':'1 ${monthShort(month)}',year?'Dec':'$length ${monthShort(month)}'),
           if(year)const Text('Each pair shows income on the left and spending on the right.'),
         ]),
-        if(year)for(var i=0;i<12;i++)_tile(Icons.calendar_today,monthShort(DateTime(day.year,i+1)),()=>open(i+1),
+        if(year)for(var i=0;i<12&&available(i+1);i++)_tile(Icons.calendar_today,monthShort(DateTime(day.year,i+1)),()=>open(i+1),
           'Income ${_rupees(buckets[i].income)} · Expenses ${_rupees(buckets[i].spent)}')
         else ...[
           _heading('By category'),
@@ -132,9 +133,9 @@ extension _Archive on _ResultsState {
         GridView.count(crossAxisCount:7,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),children:[
           for(final w in ['M','T','W','T','F','S','S'])Center(child:Text(w)),
           for(var i=1;i<month.weekday;i++)const SizedBox.shrink(),
-          for(var i=1;i<=length;i++)InkWell(onTap:()=>open(i),child:Container(margin:const EdgeInsets.all(2),alignment:Alignment.center,
+          for(var i=1;i<=length;i++)InkWell(onTap:available(i)?()=>open(i):null,child:Container(margin:const EdgeInsets.all(2),alignment:Alignment.center,
             decoration:BoxDecoration(color:perDay.containsKey(i)?AppColors.accentDim:AppColors.surface,borderRadius:BorderRadius.circular(10)),
-            child:Text('$i${perDay.containsKey(i)?"•":""}'))),
+            child:Text('$i${perDay.containsKey(i)?"•":""}',style:TextStyle(color:available(i)?AppColors.textPrimary:AppColors.textHint)))),
         ]),
         const Text('Dots mark transactions. Choose a day to view its history.'),
       ],

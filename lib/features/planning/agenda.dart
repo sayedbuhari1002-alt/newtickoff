@@ -173,7 +173,7 @@ class _Landscape extends CustomPainter {
         path.lineTo(w*p.$1,h*(p.$2+layer*.15)+(p.$1==.8?layer*8:0));
       }
       path..lineTo(w,h)..close();
-      canvas.drawPath(path,brush..color=Color.lerp(base,layer==0?Colors.white:Colors.black,layer==0?.25:layer*.35)!);
+      canvas.drawPath(path,brush..color=Color.lerp(base,layer==0?Colors.white:Colors.black,layer == 0 ? 0.25 : layer * 0.35)!);
     }
   }
   @override bool shouldRepaint(_Landscape old)=>base!=old.base;

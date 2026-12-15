@@ -63,7 +63,7 @@ extension _History on _ResultsState {
       _route(context,Icons.event_note,'Weekly review','/review/${dateKey(addDays(day,1-day.weekday))}'),
     ];
   }
-  List<Widget> breakdown(AppData data,ProductivityDayScore score){
+  List<Widget> breakdown(ProductivityDayScore score){
     Widget entry(ProductivityContribution v,bool cost)=>ListTile(contentPadding:EdgeInsets.zero,
       title:Text(v.label),subtitle:Text([v.kind,v.detail].where((s)=>s.isNotEmpty).join(' · ')),
       trailing:Text('${cost?"−":"+"}${_number(v.points)}',style:TextStyle(color:cost?AppColors.danger:AppColors.primaryAccent)));
@@ -151,7 +151,7 @@ extension _History on _ResultsState {
     final events=data.taskActivities.where((e)=>e.taskId==t.id).toList()..sort((a,b)=>b.occurredAt.compareTo(a.occurredAt));
     final runs=history(data).where((r)=>r.key=='task/${t.id}'&&r.during(t.at)>0).toList();
     return [_summary('Completed',t.title,_when(context,t.at)),
-      _card([_row('Deadline',t.due==null?'None':_stamp(t.due!)),_row('Deadline extensions','${t.moved}'),
+      _card([_row('Deadline',t.due==null?'None':_stamp(t.due!)),_row('Postponements','${t.moved}'),
         if(runs.isEmpty)const Text('No focus sessions on this date.'),
         for(final run in runs)_row('${run.estimate} min estimate','${_duration(run.during(t.at))} on this date')]),
       _route(context,Icons.bolt,'Review this day’s points',AppRoutes.breakdown(t.at)),

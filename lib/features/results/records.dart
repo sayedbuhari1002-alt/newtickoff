@@ -18,18 +18,17 @@ List<Finish> finishes(AppData data){
   final result=<Finish>[];
   final events=data.taskActivities.where((a)=>a.entityType=='task').toList()
     ..sort((a,b)=>a.occurredAt.compareTo(b.occurredAt));
-  final deadlines=<String,DateTime>{};
   final moved=<String,int>{};
   final ids=<String>{};
   for(final a in events){
-    final raw=a.snapshot;
-    final due=DateTime.tryParse(raw['dueAt']?.toString()??'')?.toLocal();
-    final previous=deadlines[a.taskId];
-    if(due!=null&&previous!=null&&due.isAfter(previous)){
+    // Postponing can shift a scheduled day even when there is no deadline.
+    // A plain edit of a due date is not a recorded postponement.
+    if(a.eventType=='task_postponed'){
       moved[a.taskId]=(moved[a.taskId]??0)+1;
     }
-    if(due!=null)deadlines[a.taskId]=due;
     if(!{'task_completed','task_completed_automatic'}.contains(a.eventType))continue;
+    final raw=a.snapshot;
+    final due=DateTime.tryParse(raw['dueAt']?.toString()??'')?.toLocal();
     ids.add(a.taskId);
     result.add(Finish(a.taskId,raw['title']?.toString()??data.taskById(a.taskId)?.title??'Removed task',
       a.occurredAt.toLocal(),due,moved[a.taskId]??0));

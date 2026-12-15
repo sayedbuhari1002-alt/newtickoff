@@ -95,11 +95,11 @@ class _ProductivityScreenState extends ConsumerState<ProductivityScreen> with Wi
   bool get _isToday => _dateKey(_selectedDate) == _dateKey(ref.read(todayProvider));
 
   Future<void> _chooseDate() async {
-    final DateTime now = DateTime.now();
+    final DateTime now = ref.read(todayProvider);
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate,
-      firstDate: DateTime(now.year - 10),
+      firstDate: DateTime(_selectedDate.year<now.year-10?_selectedDate.year:now.year-10),
       lastDate: DateTime(now.year + 5),
       helpText: 'Select productivity date',
     );

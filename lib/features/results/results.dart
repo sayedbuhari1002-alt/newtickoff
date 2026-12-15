@@ -12,6 +12,7 @@ import '../../state/app_data.dart';
 import '../../state/app_state.dart';
 import '../../state/score_book.dart';
 import '../../shared/widgets/tickoff_bottom_bar.dart';
+import '../../shared/widgets/date_strip.dart';
 import '../planning/planning_screens.dart';
 import 'records.dart';
 
@@ -78,7 +79,7 @@ class _ResultsState extends ConsumerState<ResultsPage> {
   Widget get periods=>_tabs(['7 days','30 days','90 days','Year to date'],period,(i)=>setState(()=>period=i));
   Future<void> choose()async{
     final end=ref.read(todayProvider);
-    final picked=await showDatePicker(context:context,initialDate:day,firstDate:DateTime(1),lastDate:end);
+    final picked=await showDatePicker(context:context,initialDate:day.isAfter(end)?end:day,firstDate:DateTime(1),lastDate:end);
     if(picked!=null&&mounted)setState((){day=picked;category=null;});
   }
   Widget get dayBar=>Row(children:[
@@ -109,7 +110,7 @@ class _ResultsState extends ConsumerState<ResultsPage> {
             'Plan'=>plan(data,end),
             'Progress'=>progress(data,end,book),
             'Daily history'=>daily(data,book),
-            'Score breakdown'=>breakdown(data,book.read(day)),
+            'Score breakdown'=>breakdown(book.read(day)),
             'Score history'=>scores(book,end),
             'Compare habits'=>compare(data,end),
             'Task history'=>tasks(data,end),
@@ -148,6 +149,8 @@ class _ResultsState extends ConsumerState<ResultsPage> {
     final p=ref.watch(planDayProvider(dateKey(end)));
     return [
       Row(children:[Expanded(child:Text(_stamp(end))),TextButton.icon(onPressed:()=>context.push(AppRoutes.tasks),icon:const Icon(Icons.checklist),label:const Text('Tasks'))]),
+      DateStrip(today:end,selected:end,onSelected:(d)=>context.push(AppRoutes.day(d))),
+      const SizedBox(height:12),
       p.when(loading:()=>const LinearProgressIndicator(),error:(e,_)=>Text('Could not load plan. $e'),data:(plan){
         final left=plan.active.where((x)=>x.outcome=='open').fold<int>(0,(n,x)=>n+x.minutes);
         return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -155,7 +158,8 @@ class _ResultsState extends ConsumerState<ResultsPage> {
           Agenda(end,plan,data),
         ]);
       }),
-      _route(context,Icons.history,'Past schedules & reviews',AppRoutes.day(end)),
+      _route(context,Icons.history,'Daily history',AppRoutes.day(end)),
+      _route(context,Icons.event_note,'Weekly review','/review/${dateKey(end)}'),
       _route(context,Icons.flag_outlined,'Goals & milestones','/goals'),
       _route(context,Icons.add_task,'Add task',AppRoutes.taskNew),
     ];
