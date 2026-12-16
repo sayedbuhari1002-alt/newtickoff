@@ -20,7 +20,8 @@ class HomeScreenWidgetService {
   static Future<void> update(AppData data) async {
     try {
       final List<Map<String, Object>> entries = data.tasks
-          .where((Task task) => task.parentTaskId != null || !data.isGroupTask(task))
+          .where((Task task) => !task.isCompleted &&
+              (task.parentTaskId != null || !data.isGroupTask(task)))
           .map((Task task) {
             return <String, Object>{
               'id': task.id,

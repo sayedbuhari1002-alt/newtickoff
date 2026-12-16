@@ -29,6 +29,9 @@ class _TickOffAppState extends ConsumerState<TickOffApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ref.listenManual<DateTime>(todayProvider, (previous, next) {
+      if (previous != next) unawaited(_expireCompletedTasks());
+    }, fireImmediately: true);
     TaskReminderService.instance.setTaskActionHandler(
       (String taskId, String actionId,String? version) async {
         try {
@@ -86,12 +89,24 @@ class _TickOffAppState extends ConsumerState<TickOffApp>
     }
   }
 
+  Future<void> _expireCompletedTasks() async {
+    try {
+      await ref.read(appDataProvider.future);
+      if (mounted) await ref.read(appDataProvider.notifier).expireCompletedTasks();
+    } catch (error) {
+      // A failed transaction leaves the records intact for the next resume.
+      debugPrint('Completed task cleanup deferred: $error');
+    }
+  }
+
   Future<void> _refreshReminders() async {
     await TaskReminderService.instance.refreshTimeZone();
     // Reconcile the saved data and notification schedules after returning
     // from Android Settings or a task notification action.
     ref.invalidate(todayProvider);
+    if (!mounted) return;
     await ref.read(appDataProvider.notifier).reload();
+    if (mounted) await _expireCompletedTasks();
   }
 
   @override

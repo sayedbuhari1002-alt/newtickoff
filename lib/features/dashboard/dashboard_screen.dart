@@ -135,8 +135,14 @@ class _OverviewBody extends ConsumerWidget {
       includeCompleted: true,
       todayOverride: today,
     );
-    final int doneTasks = dayTasks.where((Task t) => t.isCompleted).length;
-    final double taskProgress = dayTasks.isEmpty ? 0 : doneTasks / dayTasks.length;
+    // Completed items leave the queue, but still count in daily progress.
+    final currentDay = isSameDay(selected, today);
+    final doneTasks = currentDay
+        ? dashboardTasks.where((t) => t.isCompleted && t.completedAt != null &&
+            isSameDay(t.completedAt!.toLocal(), today)).length
+        : dayTasks.where((t) => t.isCompleted).length;
+    final totalTasks = dayTasks.length + (currentDay ? doneTasks : 0);
+    final double taskProgress = totalTasks == 0 ? 0 : doneTasks / totalTasks;
     final double habitProgress = dueHabits.isEmpty ? 0 : doneHabits / dueHabits.length;
     final bool hasConfiguredReminder =
         data.tasks.any((Task t) => t.reminderAt != null && t.reminderAt!.isAfter(DateTime.now()) && !t.isCompleted && !t.isPaused) ||
@@ -175,7 +181,7 @@ class _OverviewBody extends ConsumerWidget {
                     taskProgress: taskProgress,
                     habitProgress: habitProgress,
                     doneTasks: doneTasks,
-                    totalTasks: dayTasks.length,
+                    totalTasks: totalTasks,
                     doneHabits: doneHabits,
                     totalHabits: dueHabits.length,
                   ),

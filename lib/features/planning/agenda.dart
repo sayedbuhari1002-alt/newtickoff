@@ -12,9 +12,13 @@ class Agenda extends ConsumerWidget {
     final style=Journey.from(data.settings);
     final today=isSameDay(day,ref.watch(todayProvider));
     final goal=featured(data.catalog,data.settings);
-    final timed=plan.active.where((i)=>i.startMinute!=null).toList()
+    final visible = plan.active.where((item) {
+      if (history || !today || !item.key.startsWith('task/')) return true;
+      return !item.met && data.taskById(item.key.substring(5))?.isCompleted != true;
+    });
+    final timed=visible.where((i)=>i.startMinute!=null).toList()
       ..sort((a,b)=>a.startMinute!.compareTo(b.startMinute!));
-    final anytime=plan.active.where((i)=>i.startMinute==null);
+    final anytime=visible.where((i)=>i.startMinute==null);
     final ordered=[...timed,...anytime];
     final remaining=ordered.where((i)=>i.outcome=='open').fold<int>(0,(n,i)=>n+i.minutes);
     final open=ordered.where((i)=>i.outcome=='open').firstOrNull;
@@ -29,7 +33,7 @@ class Agenda extends ConsumerWidget {
         if(!history&&goal==null&&today)TextButton.icon(icon:const Icon(Icons.flag_outlined,size:18),onPressed:()=>context.push('/goals'),label:const Text('Goals')),
       ]),
       if(timed.isEmpty&&plan.rev==0)Text('Choose your work and add optional start times.',style:TextStyle(color:AppColors.textSecondary)),
-      if(ordered.isEmpty&&plan.rev>0)const Text('No work in this revision.'),
+      if(ordered.isEmpty&&plan.rev>0)Text(plan.active.isEmpty?'No work in this revision.':'No remaining tasks in this schedule.'),
       for(final item in ordered)...[
         if(item==anytime.firstOrNull)Padding(padding:const EdgeInsets.only(top:12,bottom:4),child:Text('Anytime',style:style.heading(17))),
         _Block(day,item,data,style,highlight:today&&item==selected&&!item.met,

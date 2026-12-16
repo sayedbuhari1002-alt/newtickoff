@@ -641,3 +641,29 @@ extension _TaskCommands on _Change {
     await setTaskCompleted(id,true);
   }
 }
+
+/// Keep groups intact until every member has finished its retention period.
+/// This avoids changing a live parent's progress by deleting a finished child.
+List<Task> _expiredRoots(AppData data, DateTime today) {
+  final cutoff = addDays(dateOnly(today), -60);
+  final timer = activeRun(data)?.key;
+  final children = <String, List<Task>>{};
+  for (final task in data.tasks) {
+    final parent = task.parentTaskId;
+    if (parent != null) (children[parent] ??= <Task>[]).add(task);
+  }
+  bool eligible(Task task) {
+    final completed = task.completedAt;
+    return completed != null && task.isCompleted && !task.isPaused &&
+        timer != 'task/${task.id}' &&
+        task.subtasks.every((item) => item.isCompleted) &&
+        !dateOnly(completed.toLocal()).isAfter(cutoff);
+  }
+  return [
+    for (final task in data.tasks)
+      if (task.parentTaskId == null && eligible(task) &&
+          (children[task.id] ?? const <Task>[]).every(
+              (child) => eligible(child) && !children.containsKey(child.id)))
+        task,
+  ];
+}

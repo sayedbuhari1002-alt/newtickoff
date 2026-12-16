@@ -518,6 +518,68 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
   Future<void> postponeTask(String taskId, {required int days, String? actionId}) =>
       _once('postponeTask', actionId, [taskId, days], (tx) => tx.postponeTask(taskId,days:days));
   Future<Task?> duplicateTask(String taskId) => _submit('duplicateTask',(tx)=>tx.duplicateTask(taskId));
+  Future<void> expireCompletedTasks() async {
+    if (state.valueOrNull == null) await future;
+    if (_expiredRoots(_current, ref.read(todayProvider)).isEmpty) return;
+    // Recheck after entering the serialized write queue. A reopen may have
+    // been submitted while this operation was waiting.
+    await _submit<void>('expireCompletedTasks', (tx) async {
+      final data = tx._current;
+      final roots = _expiredRoots(data, tx._today);
+      if (roots.isEmpty) return;
+      final expired = [
+        for (final root in roots) ...[root, ...data.childrenForTask(root.id)],
+      ];
+      final ids = expired.map((t) => t.id).toSet();
+      final completionDays = <(String,String)>{};
+      final dates = <String>{};
+      for (final activity in data.taskActivities) {
+        if (!ids.contains(activity.taskId)) continue;
+        final day = dateKey(activity.occurredAt.toLocal());
+        dates.add(day);
+        if (activity.entityType == 'task' &&
+            (activity.eventType == 'task_completed' ||
+             activity.eventType == 'task_completed_automatic')) {
+          completionDays.add((activity.taskId, day));
+        }
+      }
+      for (final event in data.taskProgressEvents) {
+        if (ids.contains(event.taskId)) dates.add(dateKey(event.occurredAt.toLocal()));
+      }
+      for (final task in expired) {
+        final at = task.completedAt!.toLocal();
+        final day = dateKey(at);
+        dates.add(day);
+        for (final sub in task.subtasks) {
+          if (sub.completedAt != null) dates.add(dateKey(sub.completedAt!.toLocal()));
+        }
+        // Some imported tasks predate the activity log. Retain the same
+        // dated completion that Task History showed before cleanup.
+        if (!completionDays.contains((task.id, day))) {
+          await tx._recordTaskActivity(task, 'task_completed', occurredAt: at);
+        }
+      }
+      // Preserve legacy, computed results before removing their source rows.
+      // Explicitly recorded history always wins.
+      final book = ScoreBook(data, tx._today);
+      final recorded = {...data.recorded};
+      final repo = tx._repo;
+      for (final key in dates) {
+        final day = parseDateKey(key);
+        if (day == null || !day.isBefore(tx._today) || recorded.containsKey(key)) continue;
+        final score = ScoreBook.encode(book.read(day));
+        if (repo is CommandStore) {
+          await (repo as CommandStore).recordDay(key, 'beforeTaskExpiry', score);
+        }
+        recorded[key] = score;
+      }
+      tx._current = tx._current.copyWith(recorded: recorded);
+      for (final task in roots) {
+        await tx.deleteTask(task.id, deleteChildren: true);
+      }
+    });
+  }
+
   Future<void> deleteTask(String taskId, {bool deleteChildren = false}) => _submit('deleteTask',(tx)=>tx.deleteTask(taskId,deleteChildren:deleteChildren));
   Future<void> updateTaskProgress(String taskId, double newValue, {String note = '', String? actionId}) =>
       _once('updateTaskProgress', actionId, [taskId, newValue, note], (tx) => tx.updateTaskProgress(taskId,newValue,note:note));

@@ -56,6 +56,12 @@ List<Task> filterAndSortTasks(
     final bool completedOnSelectedDate = task.isCompleted &&
         task.completedAt != null &&
         dayOnly(task.completedAt!).isAtSameMomentAs(selected);
+    // The work queues only show outstanding tasks. A scheduled date or
+    // reminder must never make a past completion actionable again.
+    if (task.isCompleted && isToday &&
+        (filter == TaskListFilter.today || filter == TaskListFilter.due)) {
+      return false;
+    }
     switch (filter) {
       case TaskListFilter.all:
         return true;

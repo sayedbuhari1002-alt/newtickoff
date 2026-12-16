@@ -161,13 +161,16 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
   Widget build(BuildContext context) {
     final AsyncValue<AppData> async = ref.watch(planningQueryProvider);
     final DateTime currentDay = ref.watch(todayProvider);
+    final pendingOnly = _filter == TaskListFilter.today || _filter == TaskListFilter.due;
+    final displayDay = pendingOnly ? currentDay : _selectedDate;
+    final showCompleted = !pendingOnly && _includeCompleted;
     return Scaffold(
       body: SafeArea(bottom: false, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
         Padding(padding: const EdgeInsets.fromLTRB(AppDimens.pagePadding, 12, 12, 4), child: Row(children: <Widget>[
           Expanded(child: Text(_selectionMode ? '${_selectedTaskIds.length} selected' : 'Tasks', style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800))),
           if (_selectionMode) ...<Widget>[
             IconButton(tooltip: 'Select all visible tasks', onPressed: () => async.whenData((AppData data) {
-              final List<Task> filtered = filterAndSortTasks(data.tasks, filter: _filter, selectedDate: _selectedDate, category: _category, sort: _sort, includeCompleted: _includeCompleted, todayOverride: currentDay);
+              final List<Task> filtered = filterAndSortTasks(data.tasks, filter: _filter, selectedDate: displayDay, category: _category, sort: _sort, includeCompleted: showCompleted, todayOverride: currentDay);
               setState(() => _selectedTaskIds.addAll(filtered.where((Task task) => !data.isGroupTask(task) && data.childrenForTask(task.id).isEmpty).map((Task task) => task.id)));
             }), icon: const Icon(Icons.select_all_rounded)),
             IconButton(tooltip: 'Cancel selection', onPressed: _clearSelection, icon: const Icon(Icons.close_rounded)),
@@ -209,7 +212,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
                 DropdownMenuItem(value: TaskSort.categoryAscending, child: Text('Category A–Z')),
                 DropdownMenuItem(value: TaskSort.categoryDescending, child: Text('Category Z–A')),
               ], onChanged: (TaskSort? value) => setState(() => _sort = value ?? TaskSort.defaultOrder)),
-              FilterChip(label: const Text('Completed'), selected: _includeCompleted, onSelected: (bool value) => setState(() => _includeCompleted = value)),
+              if (!pendingOnly) FilterChip(label: const Text('Completed'), selected: _includeCompleted, onSelected: (bool value) => setState(() => _includeCompleted = value)),
             ]),
           ),
         ],
@@ -217,7 +220,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (Object error, StackTrace _) => EmptyState(icon: Icons.error_outline_rounded, title: 'Could not load tasks', message: '$error'),
           data: (AppData data) {
-            final List<Task> filteredTasks = filterAndSortTasks(data.tasks, filter: _filter, selectedDate: _selectedDate, category: _category, sort: _sort, includeCompleted: _includeCompleted, todayOverride: currentDay);
+            final List<Task> filteredTasks = filterAndSortTasks(data.tasks, filter: _filter, selectedDate: displayDay, category: _category, sort: _sort, includeCompleted: showCompleted, todayOverride: currentDay);
             final Set<String> visibleIds = filteredTasks.map((Task task) => task.id).toSet();
             final Map<String, Task> roots = <String, Task>{};
             final List<String> rootOrder = <String>[];
@@ -232,8 +235,8 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
               if (habit.type != HabitType.build) return false;
               final String habitCategory = data.categoryById(habit.categoryId)?.name ?? '';
               if (_category != null && _category!.isNotEmpty && habitCategory != _category) return false;
-              if (_filter != TaskListFilter.all && !habitEngine.isScheduledOn(habit, _selectedDate, data.recordsFor(habit.id))) return false;
-              if (!_includeCompleted && habitEngine.isCompleted(habit, data.recordsFor(habit.id)[dateKey(_selectedDate)])) return false;
+              if (_filter != TaskListFilter.all && !habitEngine.isScheduledOn(habit, displayDay, data.recordsFor(habit.id))) return false;
+              if (!showCompleted && habitEngine.isCompleted(habit, data.recordsFor(habit.id)[dateKey(displayDay)])) return false;
               return true;
             }).toList()
               ..sort((Habit a, Habit b) {
@@ -278,12 +281,12 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
                           rethrow;
                         }
                       },
-                      selectedDate: _selectedDate,
+                      selectedDate: displayDay,
                       showOverdue: _filter == TaskListFilter.today,
                     );
                   }
                   return TaskCard(
-                    key: ValueKey<String>(task.id), task: task, selectedDate: _selectedDate,
+                    key: ValueKey<String>(task.id), task: task, selectedDate: displayDay,
                     showOverdue: _filter == TaskListFilter.today,
                     selectionMode: _selectionMode, selected: _selectedTaskIds.contains(task.id),
                     onSelect: () => _toggleSelection(task.id), onLongPress: () => _startSelection(task.id),
@@ -302,12 +305,12 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
                   );
                 }
                 final Habit habit = habits[i - topLevelTasks.length];
-                final CompletionRecord? record = data.recordsFor(habit.id)[dateKey(_selectedDate)];
+                final CompletionRecord? record = data.recordsFor(habit.id)[dateKey(displayDay)];
                 return HabitTaskCard(
                   key: ValueKey<String>('habit-${habit.id}'), habit: habit, engine: habitEngine, record: record,
-                  onOpen: () => context.push(AppRoutes.habitDetail(habit.id, date: _selectedDate)),
+                  onOpen: () => context.push(AppRoutes.habitDetail(habit.id, date: displayDay)),
                   onToggle: (bool done) async {
-                    try { await ref.read(appDataProvider.notifier).toggleTick(habit, _selectedDate, review: reviewHistory(context)); }
+                    try { await ref.read(appDataProvider.notifier).toggleTick(habit, displayDay, review: reviewHistory(context)); }
                     catch (error) { if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error'))); }
                   },
                 );
